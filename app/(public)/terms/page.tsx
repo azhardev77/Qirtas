@@ -2,6 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GeometricStarIcon } from '@/components/qirtas/icons';
 
+import {
+  AUTHOR_CREDIT_DISPLAY,
+  SADAQAH_JARIYAH_NOTICE,
+} from '@/lib/file-validation';
+
 export const metadata: Metadata = {
   title: 'Terms of Use — Qirtas',
   description:
@@ -48,11 +53,9 @@ export default function TermsPage() {
               2. No Resale or Redistribution
             </h2>
             <p className="mt-2">
-              You may not sell, resell, sublicense, re-upload publicly, package
-              inside commercial bundles, or redistribute the PDF file or its
-              source layouts. To share Qirtas with family or friends, please
-              send them to the Qirtas page so they can request their own free
-              download link.
+              {SADAQAH_JARIYAH_NOTICE} You may share Qirtas freely for personal
+              benefit, but you may not sell, resell, or redistribute it under
+              your own name or inside commercial bundles.
             </p>
           </section>
 
@@ -81,16 +84,22 @@ export default function TermsPage() {
           </section>
         </div>
 
-        <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-muted">
-          <Link href="/" className="text-ink underline underline-offset-4">
-            Back to Qirtas
-          </Link>
-          <Link
-            href="/privacy"
-            className="text-ink underline underline-offset-4"
-          >
-            Privacy Policy
-          </Link>
+        <footer className="mt-10 space-y-2 border-t border-white/10 pt-5 text-xs text-muted">
+          <p>
+            <strong className="text-ink">{AUTHOR_CREDIT_DISPLAY}</strong> —{' '}
+            {SADAQAH_JARIYAH_NOTICE}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/" className="text-ink underline underline-offset-4">
+              Back to Qirtas
+            </Link>
+            <Link
+              href="/privacy"
+              className="text-ink underline underline-offset-4"
+            >
+              Privacy Policy
+            </Link>
+          </div>
         </footer>
       </main>
     </div>

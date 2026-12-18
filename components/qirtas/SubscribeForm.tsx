@@ -85,16 +85,26 @@ export function SubscribeForm() {
           id="subscribe-heading"
           className="font-body text-base font-semibold text-ink"
         >
-          Get the Free PDF
+          Optional: save link or updates by email
         </h2>
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted">
           <span
             className="h-2 w-2 rounded-full bg-statusMint"
             aria-hidden="true"
           />
-          Instant Link
+          Optional
         </span>
       </div>
+      <p className="mt-1.5 text-xs text-muted">
+        Not required to read or download — open PDFs directly on{' '}
+        <Link
+          href="/posts"
+          className="text-ink underline underline-offset-4 hover:text-amberBright"
+        >
+          /posts
+        </Link>
+        .
+      </p>
 
       <label
         htmlFor="subscribe-email"
@@ -151,7 +161,7 @@ export function SubscribeForm() {
         disabled={status === 'loading'}
         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-amberBright px-6 text-sm font-semibold text-amberInk transition-colors hover:bg-amberGlow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {status === 'loading' ? 'Sending...' : 'Send PDF'}
+        {status === 'loading' ? 'Sending...' : 'Save Link by Email'}
       </button>
 
       {status === 'success' && feedback ? (

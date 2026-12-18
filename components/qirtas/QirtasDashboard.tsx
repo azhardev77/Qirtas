@@ -9,6 +9,10 @@ import {
   saveProgress,
   type QirtasProgress,
 } from '@/lib/progress-store';
+import {
+  AUTHOR_CREDIT_DISPLAY,
+  SADAQAH_JARIYAH_NOTICE,
+} from '@/lib/file-validation';
 import { FaqAccordion } from './FaqAccordion';
 import { GlassShell } from './GlassShell';
 import { GoalLogModal } from './GoalLogModal';
@@ -146,6 +150,22 @@ export function QirtasDashboard() {
                       role="menu"
                       className="glass-shell absolute right-0 top-12 z-30 flex w-48 flex-col rounded-2xl p-1.5 text-sm"
                     >
+                      <Link
+                        href="/posts"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Free PDF Library
+                      </Link>
+                      <Link
+                        href="/posts?category=tahajjud_planner"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Tahajjud Planner
+                      </Link>
                       <button
                         type="button"
                         role="menuitem"
@@ -189,22 +209,50 @@ export function QirtasDashboard() {
 
             <p className="max-w-xl text-sm leading-relaxed text-muted sm:text-base">
               A free 105-page hyperlinked Digital Islamic Planner and Ramadan
-              Companion for 2026–2027, paired with undated templates.
+              Companion for 2026–2027, paired with undated templates. No email
+              needed to read or download. {AUTHOR_CREDIT_DISPLAY}.
             </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                href="/posts"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-amberBright px-6 text-sm font-semibold text-amberInk transition-colors hover:bg-amberGlow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
+              >
+                Start now
+              </Link>
+              <button
+                type="button"
+                onClick={() => navigateTo('rhythm')}
+                className="glass-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-medium text-ink transition-colors hover:border-amberBright/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
+              >
+                Open tracker
+              </button>
+              <Link
+                href="/posts?category=tahajjud_planner"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/15 px-5 text-sm font-medium text-muted transition-colors hover:border-amberBright/60 hover:text-ink"
+              >
+                Tahajjud Planner →
+              </Link>
+            </div>
           </header>
 
-          {/* Right Rail: Stacked Planner Card + Subscribe Form (Row 2 mobile, Right column desktop) */}
+          {/* Right Rail: Stacked Planner Card + Direct CTA + Optional Subscribe Form */}
           <div className="order-2 flex flex-col gap-4 lg:col-span-4 lg:row-span-4">
             <PlannerHeroCard />
-            <SubscribeForm />
+            <Link
+              href="/posts"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-amberBright px-6 text-sm font-semibold text-amberInk transition-colors hover:bg-amberGlow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
+            >
+              <span>Start now — Read &amp; Download Free</span>
+              <ArrowRightIcon className="h-4 w-4" />
+            </Link>
             <div className="order-3 lg:order-none">
               <QuickActions
-                onGetPdf={() => navigateTo('subscribe')}
-                onOpenResend={() => setResendOpen(true)}
-                onTablets={() => navigateTo('tablets')}
+                onOpenTracker={() => navigateTo('rhythm')}
                 onModules={() => navigateTo('modules')}
               />
             </div>
+            <SubscribeForm />
             <button
               type="button"
               onClick={() => navigateTo('modules')}
@@ -272,14 +320,23 @@ export function QirtasDashboard() {
         {/* Minimal Glass Footer */}
         <footer className="mt-12 border-t border-white/10 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted">
-            <p className="flex items-center gap-2">
-              <GeometricStarIcon className="h-4 w-4 text-gold" />
-              <span>Qirtas — Free 2026–2027 Digital Islamic Planner</span>
-            </p>
+            <div className="space-y-1">
+              <p className="flex items-center gap-2 font-medium text-ink">
+                <GeometricStarIcon className="h-4 w-4 text-gold" />
+                <span>{AUTHOR_CREDIT_DISPLAY}</span>
+              </p>
+              <p>{SADAQAH_JARIYAH_NOTICE}</p>
+            </div>
             <nav
               aria-label="Legal and support"
               className="flex flex-wrap items-center gap-4"
             >
+              <Link
+                href="/posts"
+                className="text-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                Free PDFs
+              </Link>
               <button
                 type="button"
                 onClick={() => setResendOpen(true)}

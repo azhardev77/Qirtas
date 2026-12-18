@@ -72,7 +72,7 @@ describe('lib/storage (posts local driver)', () => {
       'planner.pdf',
       { inline: true, ttlSeconds: 120 },
     );
-    const parsed = new URL(signedUrl);
+    const parsed = new URL(signedUrl, 'http://127.0.0.1:3000');
     const key = parsed.searchParams.get('key')!;
     const disp = parsed.searchParams.get('disp')!;
     const exp = parsed.searchParams.get('exp')!;

@@ -115,6 +115,7 @@ export function AdminDashboardClient({
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formEl = event.currentTarget;
     setNotice('');
     setError('');
 
@@ -154,7 +155,6 @@ export function AdminDashboardClient({
       setPdfFile(null);
       setCoverFile(null);
       setPostDate(defaultPostDate);
-      const formEl = event.currentTarget;
       formEl.reset();
       setNotice('PDF uploaded and saved successfully.');
       await loadData();

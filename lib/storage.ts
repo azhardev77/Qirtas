@@ -20,7 +20,6 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { isValidIsoDate } from '@/lib/dates';
 import { requireEnv, serverEnv } from '@/lib/env';
-import { publicEnv } from '@/lib/env.public';
 import { assertLocalDriverAllowed } from '@/lib/local-mode';
 import { getLocalStorageRoot, getR2Config } from '@/lib/r2';
 
@@ -176,13 +175,14 @@ export async function createPostSignedUrl(
     assertLocalDriverAllowed('storage:local');
     const exp = String(Math.floor(Date.now() / 1000) + ttlSeconds);
     const sig = signPayload(storageKey, disp, exp, safeFilename);
-    const url = new URL('/api/posts/file', publicEnv.NEXT_PUBLIC_SITE_URL);
-    url.searchParams.set('key', storageKey);
-    url.searchParams.set('disp', disp);
-    url.searchParams.set('exp', exp);
-    url.searchParams.set('fn', safeFilename);
-    url.searchParams.set('sig', sig);
-    return url.toString();
+    const params = new URLSearchParams({
+      key: storageKey,
+      disp,
+      exp,
+      fn: safeFilename,
+      sig,
+    });
+    return `/api/posts/file?${params.toString()}`;
   }
 
   if (driver === 'r2') {

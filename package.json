@@ -28,6 +28,7 @@
     "@upstash/redis": "1.41.1",
     "adhan": "4.4.6",
     "next": "15.5.31",
+    "pdfjs-dist": "6.5.438",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "resend": "6.47.0",

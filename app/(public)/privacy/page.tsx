@@ -2,6 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GeometricStarIcon } from '@/components/qirtas/icons';
 
+import {
+  AUTHOR_CREDIT_DISPLAY,
+  SADAQAH_JARIYAH_NOTICE,
+} from '@/lib/file-validation';
+
 export const metadata: Metadata = {
   title: 'Privacy Policy — Qirtas',
   description:
@@ -37,9 +42,16 @@ export default function PrivacyPage() {
             </h2>
             <p className="mt-2">
               Qirtas is a free digital planner with no payments, checkout forms,
-              or payment-card collection. We collect only the email address you
-              submit so we can deliver your personal planner download link and
-              honor resend requests.
+              or payment-card collection. No email is required to read or
+              download PDFs on{' '}
+              <Link
+                href="/posts"
+                className="text-ink underline underline-offset-4"
+              >
+                /posts
+              </Link>
+              . We collect an email address only if you optionally submit it to
+              save a download link or request seasonal updates.
             </p>
           </section>
 
@@ -108,13 +120,22 @@ export default function PrivacyPage() {
           </section>
         </div>
 
-        <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-muted">
-          <Link href="/" className="text-ink underline underline-offset-4">
-            Back to Qirtas
-          </Link>
-          <Link href="/terms" className="text-ink underline underline-offset-4">
-            Terms of Use
-          </Link>
+        <footer className="mt-10 space-y-2 border-t border-white/10 pt-5 text-xs text-muted">
+          <p>
+            <strong className="text-ink">{AUTHOR_CREDIT_DISPLAY}</strong> —{' '}
+            {SADAQAH_JARIYAH_NOTICE}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/" className="text-ink underline underline-offset-4">
+              Back to Qirtas
+            </Link>
+            <Link
+              href="/terms"
+              className="text-ink underline underline-offset-4"
+            >
+              Terms of Use
+            </Link>
+          </div>
         </footer>
       </main>
     </div>

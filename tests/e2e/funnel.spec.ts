@@ -247,7 +247,9 @@ test('full local funnel delivers email, serves signed PDF attachment, and cleans
         res.url().includes('/api/subscribe') &&
         res.request().method() === 'POST',
     );
-    await subscribeForm.getByRole('button', { name: 'Send PDF' }).click();
+    await subscribeForm
+      .getByRole('button', { name: 'Save Link by Email' })
+      .click();
     const subResponse = await subResponsePromise;
     expect(subResponse.status()).toBe(200);
 

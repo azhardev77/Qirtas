@@ -49,6 +49,27 @@ const RESEND_EMAIL_LIMIT: RateLimitConfig = {
   windowText: '15 m',
 };
 
+const POST_LIKE_IP_LIMIT: RateLimitConfig = {
+  name: 'post-like:ip',
+  limit: 60,
+  windowMs: 15 * 60 * 1000,
+  windowText: '15 m',
+};
+
+const POST_COMMENT_IP_LIMIT: RateLimitConfig = {
+  name: 'post-comment:ip',
+  limit: 10,
+  windowMs: 15 * 60 * 1000,
+  windowText: '15 m',
+};
+
+const POST_COMMENT_VISITOR_LIMIT: RateLimitConfig = {
+  name: 'post-comment:visitor',
+  limit: 5,
+  windowMs: 15 * 60 * 1000,
+  windowText: '15 m',
+};
+
 const upstashLimiters = new Map<string, Ratelimit>();
 const inMemoryWindows = new Map<string, number[]>();
 let devWarningLogged = false;
@@ -153,6 +174,24 @@ export async function limitResendLink(
   const ipRes = await checkRateLimit(ip, RESEND_IP_LIMIT);
   if (!ipRes.success) return ipRes;
   return checkRateLimit(normalizedEmail, RESEND_EMAIL_LIMIT);
+}
+
+export async function limitPostLike(
+  ip: string,
+  visitorHash: string,
+): Promise<RateLimitResult> {
+  const ipRes = await checkRateLimit(ip, POST_LIKE_IP_LIMIT);
+  if (!ipRes.success) return ipRes;
+  return checkRateLimit(visitorHash, POST_LIKE_IP_LIMIT);
+}
+
+export async function limitPostComment(
+  ip: string,
+  visitorHash: string,
+): Promise<RateLimitResult> {
+  const ipRes = await checkRateLimit(ip, POST_COMMENT_IP_LIMIT);
+  if (!ipRes.success) return ipRes;
+  return checkRateLimit(visitorHash, POST_COMMENT_VISITOR_LIMIT);
 }
 
 export function extractClientIp(request: Request): string {
