@@ -1,0 +1,712 @@
+import { execFileSync } from 'node:child_process';
+import { createHmac, randomBytes, randomUUID, createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+
+function loadDotEnvLocal() {
+  const envPath = resolve(process.cwd(), '.env.local');
+  if (!existsSync(envPath)) return;
+  for (const rawLine of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    const val = line.slice(eq + 1).trim();
+    if (key && process.env[key] === undefined) {
+      process.env[key] = val;
+    }
+  }
+}
+
+function getLocalJwtSecret() {
+  if (process.env.SUPABASE_JWT_SECRET) {
+    return process.env.SUPABASE_JWT_SECRET;
+  }
+  const raw = execFileSync('supabase', ['status', '-o', 'json'], {
+    encoding: 'utf8',
+  });
+  const parsed = JSON.parse(raw);
+  if (!parsed.JWT_SECRET) {
+    throw new Error(
+      'Could not obtain JWT_SECRET from `supabase status -o json`',
+    );
+  }
+  return parsed.JWT_SECRET;
+}
+
+function base64Url(input) {
+  return Buffer.from(input)
+    .toString('base64')
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+
+function signTestJwt(secret, claims) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = base64Url(
+    JSON.stringify({
+      aud: 'authenticated',
+      role: 'authenticated',
+      iat: now,
+      exp: now + 3600,
+      ...claims,
+    }),
+  );
+  const signature = createHmac('sha256', secret)
+    .update(`${header}.${payload}`)
+    .digest('base64')
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+  return `${header}.${payload}.${signature}`;
+}
+
+function sha256Hex(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function makeClient(url, apiKey, accessToken) {
+  return createClient(url, apiKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    ...(accessToken
+      ? { global: { headers: { Authorization: `Bearer ${accessToken}` } } }
+      : {}),
+  });
+}
+
+loadDotEnvLocal();
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+  console.error(
+    'Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or SUPABASE_SERVICE_ROLE_KEY.',
+  );
+  process.exit(1);
+}
+
+const isLocalHost =
+  supabaseUrl.startsWith('http://127.0.0.1') ||
+  supabaseUrl.startsWith('http://localhost');
+if (!isLocalHost) {
+  console.error(
+    `Refusing to run destructive RLS test script against non-local URL: ${supabaseUrl}`,
+  );
+  process.exit(1);
+}
+
+const jwtSecret = getLocalJwtSecret();
+const serviceClient = makeClient(supabaseUrl, serviceRoleKey);
+const anonClient = makeClient(supabaseUrl, anonKey);
+
+let passed = 0;
+let failed = 0;
+
+async function check(name, fn) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`PASS  ${name}`);
+  } catch (err) {
+    failed += 1;
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`FAIL  ${name}: ${message}`);
+  }
+}
+
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+function assertDenied(error, label) {
+  assert(error !== null, `expected ${label} to be denied, but it succeeded`);
+  assert(
+    error.code === '42501' || /permission denied/i.test(error.message),
+    `expected 42501 permission denied for ${label}, got ${error.code}: ${error.message}`,
+  );
+}
+
+const runId = randomBytes(6).toString('hex');
+const createdLeadIds = [];
+const createdUserIds = [];
+const createdWebhookKeys = [];
+
+const adminEmail1 = `rls-admin-1-${runId}@example.test`;
+const adminEmail2 = `rls-admin-2-${runId}@example.test`;
+const userEmail = `rls-user-${runId}@example.test`;
+const testPassword = `Tmp-${randomBytes(16).toString('hex')}!`;
+
+const leadEmail = `lead-${runId}@example.test`;
+const validTokenHash = sha256Hex(`valid-${runId}`);
+const concurrentTokenHash = sha256Hex(`concurrent-${runId}`);
+const expiredTokenHash = sha256Hex(`expired-${runId}`);
+
+async function main() {
+  // Setup auth users for authenticated aal1 / aal2 tests
+  const { data: u1, error: u1Err } = await serviceClient.auth.admin.createUser({
+    email: adminEmail1,
+    password: testPassword,
+    email_confirm: true,
+  });
+  if (u1Err || !u1.user) throw u1Err ?? new Error('Failed to create admin 1');
+  createdUserIds.push(u1.user.id);
+
+  const { data: u2, error: u2Err } = await serviceClient.auth.admin.createUser({
+    email: adminEmail2,
+    password: testPassword,
+    email_confirm: true,
+  });
+  if (u2Err || !u2.user) throw u2Err ?? new Error('Failed to create admin 2');
+  createdUserIds.push(u2.user.id);
+
+  const { data: u3, error: u3Err } = await serviceClient.auth.admin.createUser({
+    email: userEmail,
+    password: testPassword,
+    email_confirm: true,
+  });
+  if (u3Err || !u3.user) throw u3Err ?? new Error('Failed to create user');
+  createdUserIds.push(u3.user.id);
+
+  // Real GoTrue sign-in on a separate client so anonClient stays unauthenticated
+  const signInClient = makeClient(supabaseUrl, anonKey);
+  const { data: signInData, error: signInErr } =
+    await signInClient.auth.signInWithPassword({
+      email: adminEmail1,
+      password: testPassword,
+    });
+  if (signInErr || !signInData.session) {
+    throw signInErr ?? new Error('Failed to sign in admin 1');
+  }
+  const aal1Client = makeClient(
+    supabaseUrl,
+    anonKey,
+    signInData.session.access_token,
+  );
+  const aal2Admin1Client = makeClient(
+    supabaseUrl,
+    anonKey,
+    signTestJwt(jwtSecret, {
+      sub: u1.user.id,
+      email: adminEmail1,
+      aal: 'aal2',
+    }),
+  );
+  const aal2NonAdminClient = makeClient(
+    supabaseUrl,
+    anonKey,
+    signTestJwt(jwtSecret, {
+      sub: u3.user.id,
+      email: userEmail,
+      aal: 'aal2',
+    }),
+  );
+
+  // Seed rows via service_role
+  let leadId = '';
+  let deliveryId = '';
+
+  await check('service_role can insert normalized lead', async () => {
+    const { data, error } = await serviceClient
+      .from('leads')
+      .insert({
+        email: leadEmail,
+        marketing_consent: true,
+        consent_source: 'rls_test',
+        consent_version: 'v1',
+        consented_at: new Date().toISOString(),
+      })
+      .select('*')
+      .single();
+    assert(!error && data, error?.message ?? 'no row returned');
+    leadId = data.id;
+    createdLeadIds.push(leadId);
+  });
+
+  await check(
+    'service_role rejects duplicate lowercase email (23505)',
+    async () => {
+      const { error } = await serviceClient.from('leads').insert({
+        email: leadEmail,
+      });
+      assert(
+        error && error.code === '23505',
+        `expected 23505, got ${error?.code}`,
+      );
+    },
+  );
+
+  await check('service_role rejects mixed-case email (23514)', async () => {
+    const { error } = await serviceClient.from('leads').insert({
+      email: `MixedCase-${runId}@Example.Test`,
+    });
+    assert(
+      error && error.code === '23514',
+      `expected 23514, got ${error?.code}`,
+    );
+  });
+
+  await check(
+    'service_role rejects whitespace-padded email (23514)',
+    async () => {
+      const { error } = await serviceClient.from('leads').insert({
+        email: ` padded-${runId}@example.test `,
+      });
+      assert(
+        error && error.code === '23514',
+        `expected 23514, got ${error?.code}`,
+      );
+    },
+  );
+
+  await check(
+    'service_role leads updated_at trigger advances on update',
+    async () => {
+      const { data: before, error: bErr } = await serviceClient
+        .from('leads')
+        .select('updated_at')
+        .eq('id', leadId)
+        .single();
+      assert(!bErr && before, bErr?.message ?? 'missing lead');
+      await new Promise((r) => setTimeout(r, 25));
+      const { data: after, error: aErr } = await serviceClient
+        .from('leads')
+        .update({ source: 'rls_test_update' })
+        .eq('id', leadId)
+        .select('updated_at')
+        .single();
+      assert(!aErr && after, aErr?.message ?? 'update failed');
+      assert(
+        new Date(after.updated_at).getTime() >
+          new Date(before.updated_at).getTime(),
+        `expected updated_at to advance (${before.updated_at} -> ${after.updated_at})`,
+      );
+    },
+  );
+
+  await check(
+    'service_role can insert download_tokens and consume up to max_downloads',
+    async () => {
+      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { error: insErr } = await serviceClient
+        .from('download_tokens')
+        .insert({
+          lead_id: leadId,
+          token_hash: validTokenHash,
+          asset_key: 'planner/qirtas-free.pdf',
+          max_downloads: 2,
+          expires_at: future,
+        });
+      assert(!insErr, insErr?.message);
+
+      const r1 = await serviceClient.rpc('consume_download_token', {
+        p_token_hash: validTokenHash,
+      });
+      assert(!r1.error, r1.error?.message);
+      assert(
+        Array.isArray(r1.data) && r1.data.length === 1,
+        'call 1 expected 1 row',
+      );
+      assert(
+        r1.data[0].download_count === 1,
+        'call 1 expected download_count=1',
+      );
+      assert(
+        Boolean(r1.data[0].last_downloaded_at),
+        'call 1 expected last_downloaded_at',
+      );
+
+      const r2 = await serviceClient.rpc('consume_download_token', {
+        p_token_hash: validTokenHash,
+      });
+      assert(!r2.error, r2.error?.message);
+      assert(
+        Array.isArray(r2.data) && r2.data.length === 1,
+        'call 2 expected 1 row',
+      );
+      assert(
+        r2.data[0].download_count === 2,
+        'call 2 expected download_count=2',
+      );
+
+      const r3 = await serviceClient.rpc('consume_download_token', {
+        p_token_hash: validTokenHash,
+      });
+      assert(!r3.error, r3.error?.message);
+      assert(
+        Array.isArray(r3.data) && r3.data.length === 0,
+        `call max+1 expected 0 rows, got ${JSON.stringify(r3.data)}`,
+      );
+    },
+  );
+
+  await check(
+    'consume_download_token is atomic under concurrent calls',
+    async () => {
+      const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { error: insErr } = await serviceClient
+        .from('download_tokens')
+        .insert({
+          lead_id: leadId,
+          token_hash: concurrentTokenHash,
+          asset_key: 'planner/qirtas-free.pdf',
+          max_downloads: 1,
+          expires_at: future,
+        });
+      assert(!insErr, insErr?.message);
+
+      const [a, b] = await Promise.all([
+        serviceClient.rpc('consume_download_token', {
+          p_token_hash: concurrentTokenHash,
+        }),
+        serviceClient.rpc('consume_download_token', {
+          p_token_hash: concurrentTokenHash,
+        }),
+      ]);
+      assert(!a.error && !b.error, a.error?.message ?? b.error?.message);
+      const totalRows = (a.data?.length ?? 0) + (b.data?.length ?? 0);
+      assert(
+        totalRows === 1,
+        `expected exactly 1 winning concurrent consume, got ${totalRows}`,
+      );
+    },
+  );
+
+  await check(
+    'consume_download_token returns empty for expired and malformed hashes',
+    async () => {
+      const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { error: insErr } = await serviceClient
+        .from('download_tokens')
+        .insert({
+          lead_id: leadId,
+          token_hash: expiredTokenHash,
+          asset_key: 'planner/qirtas-free.pdf',
+          max_downloads: 3,
+          expires_at: past,
+        });
+      assert(!insErr, insErr?.message);
+
+      const expiredRes = await serviceClient.rpc('consume_download_token', {
+        p_token_hash: expiredTokenHash,
+      });
+      assert(!expiredRes.error, expiredRes.error?.message);
+      assert(
+        Array.isArray(expiredRes.data) && expiredRes.data.length === 0,
+        'expired token should return 0 rows',
+      );
+
+      const badRes = await serviceClient.rpc('consume_download_token', {
+        p_token_hash: 'not-a-sha256',
+      });
+      assert(!badRes.error, badRes.error?.message);
+      assert(
+        Array.isArray(badRes.data) && badRes.data.length === 0,
+        'malformed hash should return 0 rows',
+      );
+    },
+  );
+
+  await check(
+    'service_role email_deliveries constraints and updated_at trigger',
+    async () => {
+      const idemp1 = `idemp-1-${runId}`;
+      const idemp2 = `idemp-2-${runId}`;
+      const idemp3 = `idemp-3-${runId}`;
+      const msgId = `msg-${runId}`;
+
+      const { data: d1, error: d1Err } = await serviceClient
+        .from('email_deliveries')
+        .insert({
+          lead_id: leadId,
+          idempotency_key: idemp1,
+          provider_message_id: null,
+          template: 'welcome-planner',
+          status: 'queued',
+        })
+        .select('id, updated_at')
+        .single();
+      assert(!d1Err && d1, d1Err?.message ?? 'missing delivery');
+      deliveryId = d1.id;
+
+      // Second NULL provider_message_id is allowed
+      const { error: d2Err } = await serviceClient
+        .from('email_deliveries')
+        .insert({
+          lead_id: leadId,
+          idempotency_key: idemp2,
+          provider_message_id: null,
+          template: 'welcome-planner',
+          status: 'queued',
+        });
+      assert(!d2Err, d2Err?.message);
+
+      // Duplicate idempotency_key rejected
+      const { error: dupIdempErr } = await serviceClient
+        .from('email_deliveries')
+        .insert({
+          lead_id: leadId,
+          idempotency_key: idemp1,
+          template: 'welcome-planner',
+        });
+      assert(
+        dupIdempErr && dupIdempErr.code === '23505',
+        `expected 23505 on duplicate idempotency_key, got ${dupIdempErr?.code}`,
+      );
+
+      // Updated_at trigger advances and duplicate non-null provider_message_id rejected
+      await new Promise((r) => setTimeout(r, 25));
+      const { data: updated, error: updErr } = await serviceClient
+        .from('email_deliveries')
+        .update({ status: 'sent', provider_message_id: msgId })
+        .eq('id', deliveryId)
+        .select('updated_at')
+        .single();
+      assert(!updErr && updated, updErr?.message ?? 'delivery update failed');
+      assert(
+        new Date(updated.updated_at).getTime() >
+          new Date(d1.updated_at).getTime(),
+        'email_deliveries updated_at did not advance',
+      );
+
+      const { error: dupMsgErr } = await serviceClient
+        .from('email_deliveries')
+        .insert({
+          lead_id: leadId,
+          idempotency_key: idemp3,
+          provider_message_id: msgId,
+          template: 'welcome-planner',
+        });
+      assert(
+        dupMsgErr && dupMsgErr.code === '23505',
+        `expected 23505 on duplicate provider_message_id, got ${dupMsgErr?.code}`,
+      );
+    },
+  );
+
+  await check(
+    'service_role webhook_events rejects duplicate (provider, event_id)',
+    async () => {
+      const provider = 'resend';
+      const eventId = `evt-${runId}`;
+      createdWebhookKeys.push({ provider, event_id: eventId });
+
+      const { error: w1Err } = await serviceClient
+        .from('webhook_events')
+        .insert({
+          provider,
+          event_id: eventId,
+          event_type: 'email.delivered',
+          payload: { test: true },
+        });
+      assert(!w1Err, w1Err?.message);
+
+      const { error: w2Err } = await serviceClient
+        .from('webhook_events')
+        .insert({
+          provider,
+          event_id: eventId,
+          event_type: 'email.delivered',
+          payload: { test: true },
+        });
+      assert(
+        w2Err && w2Err.code === '23505',
+        `expected 23505 on duplicate webhook event, got ${w2Err?.code}`,
+      );
+    },
+  );
+
+  await check(
+    'service_role can insert admin_users and rejects non-admin role',
+    async () => {
+      const { error: a1Err } = await serviceClient.from('admin_users').insert([
+        { user_id: u1.user.id, role: 'admin' },
+        { user_id: u2.user.id, role: 'admin' },
+      ]);
+      assert(!a1Err, a1Err?.message);
+
+      const { error: badRoleErr } = await serviceClient
+        .from('admin_users')
+        .insert({
+          user_id: u3.user.id,
+          role: 'superadmin',
+        });
+      assert(
+        badRoleErr && badRoleErr.code === '23514',
+        `expected 23514 on invalid admin role, got ${badRoleErr?.code}`,
+      );
+    },
+  );
+
+  // All denied operations for anon and authenticated (aal1)
+  const allTables = [
+    'leads',
+    'download_tokens',
+    'email_deliveries',
+    'webhook_events',
+    'admin_users',
+  ];
+
+  const writePayloads = {
+    leads: { email: `blocked-${randomUUID()}@example.test` },
+    download_tokens: {
+      lead_id: leadId,
+      token_hash: sha256Hex(`blocked-${runId}`),
+      asset_key: 'planner/blocked.pdf',
+      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+    },
+    email_deliveries: {
+      lead_id: leadId,
+      idempotency_key: `blocked-${randomUUID()}`,
+      template: 'welcome-planner',
+    },
+    webhook_events: {
+      provider: 'resend',
+      event_id: `blocked-${randomUUID()}`,
+      event_type: 'email.delivered',
+    },
+    admin_users: { user_id: u3.user.id, role: 'admin' },
+  };
+
+  const updatePayloads = {
+    leads: { status: 'unsubscribed' },
+    download_tokens: { asset_key: 'planner/blocked-update.pdf' },
+    email_deliveries: { status: 'failed' },
+    webhook_events: { event_type: 'email.bounced' },
+    admin_users: { role: 'admin' },
+  };
+
+  for (const [roleName, client] of [
+    ['anon', anonClient],
+    ['authenticated(aal1)', aal1Client],
+  ]) {
+    for (const table of allTables) {
+      await check(
+        `${roleName} blocked from ${table} (SELECT/INSERT/UPDATE/DELETE)`,
+        async () => {
+          if (roleName === 'authenticated(aal1)' && table === 'admin_users') {
+            const sel = await client.from(table).select('*');
+            assert(!sel.error, sel.error?.message);
+            assert(
+              Array.isArray(sel.data) && sel.data.length === 0,
+              `expected 0 rows for aal1 admin_users self-read, got ${sel.data?.length}`,
+            );
+          } else {
+            const sel = await client.from(table).select('*');
+            assertDenied(sel.error, `${roleName} SELECT ${table}`);
+          }
+
+          const ins = await client.from(table).insert(writePayloads[table]);
+          assertDenied(ins.error, `${roleName} INSERT ${table}`);
+
+          const upd = await client
+            .from(table)
+            .update(updatePayloads[table])
+            .eq(table === 'admin_users' ? 'user_id' : 'id', randomUUID());
+          assertDenied(upd.error, `${roleName} UPDATE ${table}`);
+
+          const del = await client
+            .from(table)
+            .delete()
+            .eq(table === 'admin_users' ? 'user_id' : 'id', randomUUID());
+          assertDenied(del.error, `${roleName} DELETE ${table}`);
+        },
+      );
+    }
+
+    await check(
+      `${roleName} blocked from executing consume_download_token`,
+      async () => {
+        const rpcRes = await client.rpc('consume_download_token', {
+          p_token_hash: validTokenHash,
+        });
+        assertDenied(rpcRes.error, `${roleName} RPC consume_download_token`);
+      },
+    );
+  }
+
+  // Positive + isolation check for admin_users aal2 self-read
+  await check(
+    'authenticated(aal2) admin sees only own admin_users row',
+    async () => {
+      const sel = await aal2Admin1Client
+        .from('admin_users')
+        .select('user_id, role');
+      assert(!sel.error, sel.error?.message);
+      assert(
+        Array.isArray(sel.data) &&
+          sel.data.length === 1 &&
+          sel.data[0].user_id === u1.user.id &&
+          sel.data[0].role === 'admin',
+        `expected only admin 1 row, got ${JSON.stringify(sel.data)}`,
+      );
+    },
+  );
+
+  await check(
+    'authenticated(aal2) non-admin sees 0 admin_users rows',
+    async () => {
+      const sel = await aal2NonAdminClient
+        .from('admin_users')
+        .select('user_id, role');
+      assert(!sel.error, sel.error?.message);
+      assert(
+        Array.isArray(sel.data) && sel.data.length === 0,
+        `expected 0 rows for non-admin aal2, got ${JSON.stringify(sel.data)}`,
+      );
+    },
+  );
+
+  await check(
+    'authenticated(aal2) admin still blocked from other tables & RPC',
+    async () => {
+      for (const table of [
+        'leads',
+        'download_tokens',
+        'email_deliveries',
+        'webhook_events',
+      ]) {
+        const sel = await aal2Admin1Client.from(table).select('*');
+        assertDenied(sel.error, `aal2 SELECT ${table}`);
+      }
+      const rpcRes = await aal2Admin1Client.rpc('consume_download_token', {
+        p_token_hash: validTokenHash,
+      });
+      assertDenied(rpcRes.error, 'aal2 RPC consume_download_token');
+    },
+  );
+}
+
+try {
+  await main();
+} finally {
+  for (const wk of createdWebhookKeys) {
+    await serviceClient
+      .from('webhook_events')
+      .delete()
+      .eq('provider', wk.provider)
+      .eq('event_id', wk.event_id);
+  }
+  for (const id of createdLeadIds) {
+    await serviceClient.from('leads').delete().eq('id', id);
+  }
+  for (const id of createdUserIds) {
+    await serviceClient.auth.admin.deleteUser(id);
+  }
+}
+
+console.log(`\nRLS test summary: ${passed} passed, ${failed} failed.`);
+if (failed > 0) {
+  process.exit(1);
+}
