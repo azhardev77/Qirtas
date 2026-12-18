@@ -1,4 +1,10 @@
+import type { Metadata } from 'next';
 import { DownloadConfirmButton } from '@/components/landing/download-confirm-button';
+
+export const metadata: Metadata = {
+  title: 'Confirm Your Download — Qirtas',
+  robots: { index: false, follow: false },
+};
 
 type DownloadTokenPageProps = {
   params: Promise<{ token: string }>;

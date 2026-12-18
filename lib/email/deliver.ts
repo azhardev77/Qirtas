@@ -24,14 +24,10 @@ export type DeliveryOutcome =
 export async function createPlannerToken(
   admin: AdminClient,
   leadId: string,
-  options?: { rotatePrevious?: boolean },
 ): Promise<{ tokenId: string; rawToken: string }> {
   const rawToken = generateToken();
   const tokenHash = hashToken(rawToken);
-  const now = new Date();
-  const expiresAt = new Date(
-    now.getTime() + DOWNLOAD_TOKEN_TTL_MS,
-  ).toISOString();
+  const expiresAt = new Date(Date.now() + DOWNLOAD_TOKEN_TTL_MS).toISOString();
 
   const { data: created, error } = await admin
     .from('download_tokens')
@@ -51,18 +47,22 @@ export async function createPlannerToken(
     );
   }
 
-  if (options?.rotatePrevious) {
-    const nowIso = now.toISOString();
-    await admin
-      .from('download_tokens')
-      .update({ expires_at: nowIso })
-      .eq('lead_id', leadId)
-      .eq('asset_key', DEFAULT_PLANNER_ASSET.key)
-      .neq('id', created.id)
-      .gt('expires_at', nowIso);
-  }
-
   return { tokenId: created.id, rawToken };
+}
+
+async function expirePreviousTokens(
+  admin: AdminClient,
+  leadId: string,
+  keepTokenId: string,
+  nowIso: string,
+): Promise<void> {
+  await admin
+    .from('download_tokens')
+    .update({ expires_at: nowIso })
+    .eq('lead_id', leadId)
+    .eq('asset_key', DEFAULT_PLANNER_ASSET.key)
+    .neq('id', keepTokenId)
+    .gt('expires_at', nowIso);
 }
 
 export async function issueInitialPlannerDelivery(
@@ -166,11 +166,49 @@ export async function retryClaimedDelivery(
     return { status: 'skipped', reason: 'lead_not_active' };
   }
 
+  // If a newer delivery for the same lead/template already succeeded, never expire its token or re-send an obsolete retry.
+  const { data: newerDelivered, error: newerErr } = await admin
+    .from('email_deliveries')
+    .select('id')
+    .eq('lead_id', lead.id)
+    .eq('template', row.template)
+    .in('status', ['sent', 'delivered'])
+    .gt('created_at', row.created_at)
+    .limit(1)
+    .maybeSingle();
+
+  if (newerErr) {
+    const message = truncateErrorMessage(newerErr.message);
+    await admin
+      .from('email_deliveries')
+      .update({
+        status: 'failed',
+        last_error: message,
+        next_retry_at:
+          row.attempts >= row.max_attempts
+            ? null
+            : computeNextRetryAt(row.attempts),
+      })
+      .eq('id', row.id);
+    return { status: 'failed', error: message };
+  }
+
+  if (newerDelivered) {
+    await admin
+      .from('email_deliveries')
+      .update({
+        status: 'failed',
+        last_error: 'superseded_by_newer_delivery',
+        next_retry_at: null,
+      })
+      .eq('id', row.id);
+    return { status: 'skipped', reason: 'superseded_by_newer_delivery' };
+  }
+
   try {
     // Rotate to a fresh token because plaintext tokens are never stored in the database.
-    const { rawToken } = await createPlannerToken(admin, lead.id, {
-      rotatePrevious: true,
-    });
+    // Do NOT expire previous unexpired tokens until AFTER sendPlannerLinkEmail succeeds.
+    const { tokenId, rawToken } = await createPlannerToken(admin, lead.id);
     const attemptKey = `${row.idempotency_key}:attempt:${row.attempts}`;
     const result = await sendPlannerLinkEmail({
       to: lead.email,
@@ -187,6 +225,13 @@ export async function retryClaimedDelivery(
         last_error: null,
       })
       .eq('id', row.id);
+
+    await expirePreviousTokens(
+      admin,
+      lead.id,
+      tokenId,
+      new Date().toISOString(),
+    );
 
     return { status: 'sent', providerMessageId: result.providerMessageId };
   } catch (err) {

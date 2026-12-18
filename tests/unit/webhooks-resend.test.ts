@@ -16,8 +16,22 @@ function signSvix(payload: string, id: string, timestamp: string): string {
   return `v1,${sig}`;
 }
 
+function makeSignedRequest(payload: string, id: string): Request {
+  const ts = String(Math.floor(Date.now() / 1000));
+  return new Request('http://localhost:3000/api/webhooks/resend', {
+    method: 'POST',
+    headers: {
+      'svix-id': id,
+      'svix-timestamp': ts,
+      'svix-signature': signSvix(payload, id, ts),
+    },
+    body: payload,
+  });
+}
+
 function makeFakeWebhookAdmin(options?: {
   duplicateEvent?: boolean;
+  existingProcessedAt?: string | null;
   delivery?: { id: string; lead_id: string; status: string } | null;
 }) {
   const deliveryUpdates: Array<Record<string, unknown>> = [];
@@ -30,6 +44,16 @@ function makeFakeWebhookAdmin(options?: {
         return {
           insert: async () => ({
             error: options?.duplicateEvent ? { code: '23505' } : null,
+          }),
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { processed_at: options?.existingProcessedAt ?? null },
+                  error: null,
+                }),
+              }),
+            }),
           }),
           update(payload: Record<string, unknown>) {
             eventUpdates.push(payload);
@@ -118,8 +142,11 @@ describe('POST /api/webhooks/resend', () => {
     expect(bad.status).toBe(401);
   });
 
-  it('returns 200 idempotently on duplicate event_id (23505)', async () => {
-    const fake = makeFakeWebhookAdmin({ duplicateEvent: true });
+  it('returns 200 idempotently only when duplicate event already has processed_at', async () => {
+    const fake = makeFakeWebhookAdmin({
+      duplicateEvent: true,
+      existingProcessedAt: new Date().toISOString(),
+    });
     mockCreateAdminClient.mockReturnValue(fake.client);
 
     const payload = JSON.stringify({
@@ -134,25 +161,68 @@ describe('POST /api/webhooks/resend', () => {
         created_at: new Date().toISOString(),
       },
     });
-    const id = 'msg_dup';
-    const ts = String(Math.floor(Date.now() / 1000));
 
     const { POST } = await import('@/app/api/webhooks/resend/route');
-    const res = await POST(
-      new Request('http://localhost:3000/api/webhooks/resend', {
-        method: 'POST',
-        headers: {
-          'svix-id': id,
-          'svix-timestamp': ts,
-          'svix-signature': signSvix(payload, id, ts),
-        },
-        body: payload,
-      }),
-    );
+    const res = await POST(makeSignedRequest(payload, 'msg_dup_done'));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, duplicate: true });
     expect(fake.deliveryUpdates).toHaveLength(0);
     expect(fake.leadUpdates).toHaveLength(0);
+  });
+
+  it('re-processes duplicate event when processed_at is NULL', async () => {
+    const fake = makeFakeWebhookAdmin({
+      duplicateEvent: true,
+      existingProcessedAt: null,
+      delivery: { id: 'del-1', lead_id: 'lead-1', status: 'sent' },
+    });
+    mockCreateAdminClient.mockReturnValue(fake.client);
+
+    const payload = JSON.stringify({
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: {
+        email_id: 're_replay_1',
+        message_id: 'smtp_replay_1',
+        from: 'noreply@qirtas.test',
+        to: ['user@example.com'],
+        subject: 'Your Qirtas Planner Download Link',
+        created_at: new Date().toISOString(),
+      },
+    });
+
+    const { POST } = await import('@/app/api/webhooks/resend/route');
+    const res = await POST(makeSignedRequest(payload, 'msg_dup_unprocessed'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fake.deliveryUpdates).toEqual([{ status: 'delivered' }]);
+    expect(fake.eventUpdates).toHaveLength(1);
+    expect(typeof fake.eventUpdates[0].processed_at).toBe('string');
+  });
+
+  it('returns 500 and leaves processed_at NULL when email_deliveries row is not found', async () => {
+    const fake = makeFakeWebhookAdmin({ delivery: null });
+    mockCreateAdminClient.mockReturnValue(fake.client);
+
+    const payload = JSON.stringify({
+      type: 'email.delivered',
+      created_at: new Date().toISOString(),
+      data: {
+        email_id: 're_race_1',
+        message_id: 'smtp_race_1',
+        from: 'noreply@qirtas.test',
+        to: ['user@example.com'],
+        subject: 'Your Qirtas Planner Download Link',
+        created_at: new Date().toISOString(),
+      },
+    });
+
+    const { POST } = await import('@/app/api/webhooks/resend/route');
+    const res = await POST(makeSignedRequest(payload, 'msg_race'));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'delivery_not_found_retry' });
+    expect(fake.eventUpdates).toHaveLength(0);
+    expect(fake.deliveryUpdates).toHaveLength(0);
   });
 
   it('updates delivery status and suppresses lead on email.bounced', async () => {
@@ -174,21 +244,9 @@ describe('POST /api/webhooks/resend', () => {
         bounce: { message: 'Mailbox unavailable' },
       },
     });
-    const id = 'msg_bounce';
-    const ts = String(Math.floor(Date.now() / 1000));
 
     const { POST } = await import('@/app/api/webhooks/resend/route');
-    const res = await POST(
-      new Request('http://localhost:3000/api/webhooks/resend', {
-        method: 'POST',
-        headers: {
-          'svix-id': id,
-          'svix-timestamp': ts,
-          'svix-signature': signSvix(payload, id, ts),
-        },
-        body: payload,
-      }),
-    );
+    const res = await POST(makeSignedRequest(payload, 'msg_bounce'));
     expect(res.status).toBe(200);
     expect(fake.deliveryUpdates).toEqual([{ status: 'bounced' }]);
     expect(fake.leadUpdates).toEqual([{ status: 'bounced' }]);

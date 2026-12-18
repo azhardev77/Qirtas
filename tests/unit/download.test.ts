@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLANNER_ASSET } from '@/lib/planner-files';
 
 const mockCreateAdminClient = vi.fn();
+const mockAssertR2Configured = vi.fn();
 const mockCreatePresignedDownloadUrl = vi.fn();
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -9,8 +10,26 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 vi.mock('@/lib/r2', () => ({
+  assertR2Configured: mockAssertR2Configured,
   createPresignedDownloadUrl: mockCreatePresignedDownloadUrl,
 }));
+
+function validPreviewRow(
+  overrides?: Partial<{
+    asset_key: string;
+    download_count: number;
+    max_downloads: number;
+    expires_at: string;
+  }>,
+) {
+  return {
+    asset_key: DEFAULT_PLANNER_ASSET.key,
+    download_count: 1,
+    max_downloads: 5,
+    expires_at: new Date(Date.now() + 3600_000).toISOString(),
+    ...overrides,
+  };
+}
 
 describe('/api/download', () => {
   beforeEach(() => {
@@ -19,6 +38,7 @@ describe('/api/download', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
     vi.clearAllMocks();
+    mockAssertR2Configured.mockImplementation(() => {});
     mockCreatePresignedDownloadUrl.mockResolvedValue(
       'https://r2.example.test/signed.pdf?sig=123',
     );
@@ -29,7 +49,7 @@ describe('/api/download', () => {
     vi.resetModules();
   });
 
-  it('HEAD and GET never call consume_download_token', async () => {
+  it('HEAD and GET never call consume_download_token and set security headers', async () => {
     const { generateToken } = await import('@/lib/tokens');
     const rawToken = generateToken();
     const rpc = vi.fn();
@@ -40,12 +60,7 @@ describe('/api/download', () => {
         select: () => ({
           eq: () => ({
             maybeSingle: async () => ({
-              data: {
-                asset_key: DEFAULT_PLANNER_ASSET.key,
-                download_count: 1,
-                max_downloads: 5,
-                expires_at: new Date(Date.now() + 3600_000).toISOString(),
-              },
+              data: validPreviewRow(),
               error: null,
             }),
           }),
@@ -56,13 +71,65 @@ describe('/api/download', () => {
     const { GET, HEAD } = await import('@/app/api/download/route');
     const headRes = await HEAD();
     expect(headRes.status).toBe(204);
+    expect(headRes.headers.get('cache-control')).toBe('no-store');
+    expect(headRes.headers.get('referrer-policy')).toBe('no-referrer');
 
     const getRes = await GET(
       new Request(`http://localhost:3000/api/download?token=${rawToken}`),
     );
     expect(getRes.status).toBe(200);
+    expect(getRes.headers.get('cache-control')).toBe('no-store');
+    expect(getRes.headers.get('referrer-policy')).toBe('no-referrer');
     const body = await getRes.json();
     expect(body.remainingDownloads).toBe(4);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('POST checks R2 config and asset allowlist BEFORE consuming token', async () => {
+    const { generateToken } = await import('@/lib/tokens');
+    const rawToken = generateToken();
+    const rpc = vi.fn();
+
+    mockAssertR2Configured.mockImplementationOnce(() => {
+      throw new Error('Missing required environment variable: R2_BUCKET_NAME');
+    });
+    mockCreateAdminClient.mockReturnValue({ rpc });
+
+    const { POST } = await import('@/app/api/download/route');
+    const r2ErrRes = await POST(
+      new Request('http://localhost:3000/api/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: rawToken }),
+      }),
+    );
+    expect(r2ErrRes.status).toBe(503);
+    expect(await r2ErrRes.json()).toEqual({ error: 'download_unavailable' });
+    expect(rpc).not.toHaveBeenCalled();
+
+    // Disallowed asset key must also not consume a download attempt
+    mockCreateAdminClient.mockReturnValue({
+      rpc,
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: validPreviewRow({ asset_key: 'unlisted/secret.pdf' }),
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
+    const badAssetRes = await POST(
+      new Request('http://localhost:3000/api/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: rawToken }),
+      }),
+    );
+    expect(badAssetRes.status).toBe(503);
+    expect(await badAssetRes.json()).toEqual({ error: 'download_unavailable' });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -83,7 +150,19 @@ describe('/api/download', () => {
       ],
       error: null,
     });
-    mockCreateAdminClient.mockReturnValue({ rpc });
+    mockCreateAdminClient.mockReturnValue({
+      rpc,
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: validPreviewRow(),
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
 
     const { POST } = await import('@/app/api/download/route');
     const res = await POST(
@@ -95,6 +174,8 @@ describe('/api/download', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(rpc).toHaveBeenCalledWith('consume_download_token', {
       p_token_hash: hashToken(rawToken),
     });
@@ -114,16 +195,14 @@ describe('/api/download', () => {
 
     // Expired
     mockCreateAdminClient.mockReturnValue({
-      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      rpc: vi.fn(),
       from: () => ({
         select: () => ({
           eq: () => ({
             maybeSingle: async () => ({
-              data: {
-                download_count: 1,
-                max_downloads: 5,
+              data: validPreviewRow({
                 expires_at: new Date(Date.now() - 60_000).toISOString(),
-              },
+              }),
               error: null,
             }),
           }),
@@ -142,16 +221,12 @@ describe('/api/download', () => {
 
     // Exhausted
     mockCreateAdminClient.mockReturnValue({
-      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      rpc: vi.fn(),
       from: () => ({
         select: () => ({
           eq: () => ({
             maybeSingle: async () => ({
-              data: {
-                download_count: 5,
-                max_downloads: 5,
-                expires_at: new Date(Date.now() + 3600_000).toISOString(),
-              },
+              data: validPreviewRow({ download_count: 5, max_downloads: 5 }),
               error: null,
             }),
           }),

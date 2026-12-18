@@ -56,14 +56,15 @@ describe('/api/cron/retry-deliveries', () => {
     ).toBe(401);
   });
 
-  it('rotates token on retry, skips suppressed leads, and handles backoff/cap', async () => {
-    const tokenInserts: Array<Record<string, unknown>> = [];
-    const tokenRotations: Array<Record<string, unknown>> = [];
+  it('expires prior tokens ONLY after send succeeds, never on failure, and skips superseded rows', async () => {
+    const callOrder: string[] = [];
+    const expiredForLeads: string[] = [];
     const deliveryUpdates: Array<{
       id: string;
       payload: Record<string, unknown>;
     }> = [];
 
+    const now = new Date().toISOString();
     const claimedRows = [
       {
         id: 'del-ok',
@@ -76,8 +77,22 @@ describe('/api/cron/retry-deliveries', () => {
         max_attempts: 5,
         next_retry_at: null,
         last_error: 'prev',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'del-superseded',
+        lead_id: 'lead-newer',
+        idempotency_key: 'welcome:lead-newer:tok-old',
+        provider_message_id: null,
+        template: 'planner-link',
+        status: 'sending',
+        attempts: 2,
+        max_attempts: 5,
+        next_retry_at: null,
+        last_error: null,
+        created_at: now,
+        updated_at: now,
       },
       {
         id: 'del-suppressed',
@@ -90,13 +105,13 @@ describe('/api/cron/retry-deliveries', () => {
         max_attempts: 5,
         next_retry_at: null,
         last_error: null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
       },
       {
-        id: 'del-cap',
-        lead_id: 'lead-cap',
-        idempotency_key: 'welcome:lead-cap:tok-old',
+        id: 'del-fail',
+        lead_id: 'lead-fail',
+        idempotency_key: 'welcome:lead-fail:tok-old',
         provider_message_id: null,
         template: 'planner-link',
         status: 'sending',
@@ -104,8 +119,8 @@ describe('/api/cron/retry-deliveries', () => {
         max_attempts: 5,
         next_retry_at: null,
         last_error: null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
       },
     ];
 
@@ -118,24 +133,30 @@ describe('/api/cron/retry-deliveries', () => {
         email: 'active@example.com',
         status: 'active',
       },
+      'lead-newer': {
+        id: 'lead-newer',
+        email: 'newer@example.com',
+        status: 'active',
+      },
       'lead-bounced': {
         id: 'lead-bounced',
         email: 'bounced@example.com',
         status: 'bounced',
       },
-      'lead-cap': {
-        id: 'lead-cap',
-        email: 'cap@example.com',
+      'lead-fail': {
+        id: 'lead-fail',
+        email: 'fail@example.com',
         status: 'active',
       },
     };
 
     mockSendPlannerLinkEmail.mockImplementation(
       async ({ to }: { to: string }) => {
-        if (to === 'cap@example.com') {
-          throw new Error('Permanent SMTP failure');
+        if (to === 'active@example.com') {
+          callOrder.push('send-email:active');
+          return { providerMessageId: 're_retry_ok', mode: 'resend' };
         }
-        return { providerMessageId: 're_retry_ok', mode: 'resend' };
+        throw new Error('Permanent SMTP failure');
       },
     );
 
@@ -154,40 +175,65 @@ describe('/api/cron/retry-deliveries', () => {
             }),
           };
         }
+        if (table === 'email_deliveries') {
+          return {
+            select: () => ({
+              eq: (_c1: string, leadId: string) => ({
+                eq: () => ({
+                  in: () => ({
+                    gt: () => ({
+                      limit: () => ({
+                        maybeSingle: async () => ({
+                          data:
+                            leadId === 'lead-newer' ? { id: 'del-new' } : null,
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            update(payload: Record<string, unknown>) {
+              return {
+                eq: async (_col: string, id: string) => {
+                  if (id === 'del-ok') callOrder.push('update-delivery:active');
+                  deliveryUpdates.push({ id, payload });
+                  return { error: null };
+                },
+              };
+            },
+          };
+        }
         if (table === 'download_tokens') {
           return {
             insert(payload: Record<string, unknown>) {
-              tokenInserts.push(payload);
+              if (payload.lead_id === 'lead-active') {
+                callOrder.push('insert-token:active');
+              }
               return {
                 select: () => ({
                   single: async () => ({
-                    data: { id: `tok-new-${tokenInserts.length}` },
+                    data: { id: `tok-new-${String(payload.lead_id)}` },
                     error: null,
                   }),
                 }),
               };
             },
-            update(payload: Record<string, unknown>) {
-              tokenRotations.push(payload);
+            update() {
               return {
-                eq: () => ({
-                  eq: () => ({
-                    neq: () => ({
-                      gt: async () => ({ error: null }),
+                eq: (_c1: string, leadId: string) => {
+                  if (leadId === 'lead-active') {
+                    callOrder.push('expire-previous:active');
+                  }
+                  expiredForLeads.push(leadId);
+                  return {
+                    eq: () => ({
+                      neq: () => ({
+                        gt: async () => ({ error: null }),
+                      }),
                     }),
-                  }),
-                }),
-              };
-            },
-          };
-        }
-        if (table === 'email_deliveries') {
-          return {
-            update(payload: Record<string, unknown>) {
-              return {
-                eq: async (_col: string, id: string) => {
-                  deliveryUpdates.push({ id, payload });
-                  return { error: null };
+                  };
                 },
               };
             },
@@ -206,22 +252,30 @@ describe('/api/cron/retry-deliveries', () => {
     );
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({
+    expect(await res.json()).toEqual({
       ok: true,
-      claimed: 3,
+      claimed: 4,
       sent: 1,
       failed: 1,
-      skipped: 1,
+      skipped: 2,
     });
 
-    expect(tokenInserts).toHaveLength(2);
-    expect(tokenRotations).toHaveLength(2);
+    // Strict ordering: insert -> send -> mark sent -> expire previous tokens
+    expect(callOrder).toEqual([
+      'insert-token:active',
+      'send-email:active',
+      'update-delivery:active',
+      'expire-previous:active',
+    ]);
+
+    // Never expired tokens for failed, superseded, or suppressed deliveries
+    expect(expiredForLeads).toEqual(['lead-active']);
+
     expect(
-      deliveryUpdates.find((u) => u.id === 'del-ok')?.payload,
+      deliveryUpdates.find((u) => u.id === 'del-superseded')?.payload,
     ).toMatchObject({
-      status: 'sent',
-      provider_message_id: 're_retry_ok',
+      status: 'failed',
+      last_error: 'superseded_by_newer_delivery',
       next_retry_at: null,
     });
     expect(
@@ -232,17 +286,11 @@ describe('/api/cron/retry-deliveries', () => {
       next_retry_at: null,
     });
     expect(
-      deliveryUpdates.find((u) => u.id === 'del-cap')?.payload,
+      deliveryUpdates.find((u) => u.id === 'del-fail')?.payload,
     ).toMatchObject({
       status: 'failed',
       last_error: 'Permanent SMTP failure',
       next_retry_at: null,
     });
-    expect(mockSendPlannerLinkEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: 'active@example.com',
-        idempotencyKey: 'welcome:lead-active:tok-old:attempt:2',
-      }),
-    );
   });
 });

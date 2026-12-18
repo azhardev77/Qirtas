@@ -80,69 +80,107 @@ export async function POST(request: Request) {
     });
 
     if (insertErr) {
-      if (insertErr.code === '23505') {
+      if (insertErr.code !== '23505') {
+        return NextResponse.json(
+          { error: 'webhook_storage_failed' },
+          { status: 500 },
+        );
+      }
+
+      // On duplicate event_id, skip only if a previous attempt completed processing.
+      const { data: existingEvent, error: existingEventErr } = await admin
+        .from('webhook_events')
+        .select('processed_at')
+        .eq('provider', 'resend')
+        .eq('event_id', svixId)
+        .maybeSingle();
+
+      if (existingEventErr || !existingEvent) {
+        return NextResponse.json(
+          { error: 'webhook_storage_failed' },
+          { status: 500 },
+        );
+      }
+
+      if (existingEvent.processed_at !== null) {
         return NextResponse.json({ ok: true, duplicate: true });
       }
-      return NextResponse.json(
-        { error: 'webhook_storage_failed' },
-        { status: 500 },
-      );
     }
 
     const nextStatus = EVENT_TO_DELIVERY_STATUS[event.type];
     if (nextStatus && isEmailEvent(event)) {
       const emailId = event.data.email_id;
-      const { data: existingDelivery } = await admin
+      const { data: existingDelivery, error: deliveryLookupErr } = await admin
         .from('email_deliveries')
         .select('id, lead_id, status')
         .eq('provider_message_id', emailId)
         .maybeSingle();
 
-      if (existingDelivery) {
-        const currentRank = DELIVERY_STATUS_RANK[existingDelivery.status] ?? 0;
-        const nextRank = DELIVERY_STATUS_RANK[nextStatus] ?? 0;
-        if (nextRank >= currentRank) {
-          await admin
-            .from('email_deliveries')
-            .update({ status: nextStatus })
-            .eq('id', existingDelivery.id);
+      if (deliveryLookupErr) {
+        return NextResponse.json(
+          { error: 'webhook_processing_failed' },
+          { status: 500 },
+        );
+      }
+
+      // Race protection: if delivery row isn't linked to provider_message_id yet,
+      // leave processed_at NULL and return 500 so Resend retries.
+      if (!existingDelivery) {
+        return NextResponse.json(
+          { error: 'delivery_not_found_retry' },
+          { status: 500 },
+        );
+      }
+
+      const currentRank = DELIVERY_STATUS_RANK[existingDelivery.status] ?? 0;
+      const nextRank = DELIVERY_STATUS_RANK[nextStatus] ?? 0;
+      if (nextRank >= currentRank) {
+        const { error: updErr } = await admin
+          .from('email_deliveries')
+          .update({ status: nextStatus })
+          .eq('id', existingDelivery.id);
+        if (updErr) {
+          return NextResponse.json(
+            { error: 'webhook_processing_failed' },
+            { status: 500 },
+          );
         }
       }
 
       if (event.type === 'email.bounced' || event.type === 'email.complained') {
         const targetLeadStatus =
           event.type === 'email.complained' ? 'complained' : 'bounced';
+        const allowedFrom =
+          targetLeadStatus === 'complained'
+            ? ['active', 'unsubscribed', 'bounced']
+            : ['active', 'unsubscribed'];
 
-        if (existingDelivery) {
-          const allowedFrom =
-            targetLeadStatus === 'complained'
-              ? ['active', 'unsubscribed', 'bounced']
-              : ['active', 'unsubscribed'];
-          await admin
-            .from('leads')
-            .update({ status: targetLeadStatus })
-            .eq('id', existingDelivery.lead_id)
-            .in('status', allowedFrom);
-        } else if (Array.isArray(event.data.to) && event.data.to[0]) {
-          const normalizedTo = event.data.to[0].trim().toLowerCase();
-          const allowedFrom =
-            targetLeadStatus === 'complained'
-              ? ['active', 'unsubscribed', 'bounced']
-              : ['active', 'unsubscribed'];
-          await admin
-            .from('leads')
-            .update({ status: targetLeadStatus })
-            .eq('email', normalizedTo)
-            .in('status', allowedFrom);
+        const { error: leadUpdErr } = await admin
+          .from('leads')
+          .update({ status: targetLeadStatus })
+          .eq('id', existingDelivery.lead_id)
+          .in('status', allowedFrom);
+        if (leadUpdErr) {
+          return NextResponse.json(
+            { error: 'webhook_processing_failed' },
+            { status: 500 },
+          );
         }
       }
     }
 
-    await admin
+    const { error: stampErr } = await admin
       .from('webhook_events')
       .update({ processed_at: new Date().toISOString() })
       .eq('provider', 'resend')
       .eq('event_id', svixId);
+
+    if (stampErr) {
+      return NextResponse.json(
+        { error: 'webhook_processing_failed' },
+        { status: 500 },
+      );
+    }
 
     return NextResponse.json({ ok: true });
   } catch {

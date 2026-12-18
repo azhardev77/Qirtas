@@ -4,7 +4,7 @@ import {
   PRESIGNED_URL_TTL_SECONDS,
   getPlannerAsset,
 } from '@/lib/planner-files';
-import { createPresignedDownloadUrl } from '@/lib/r2';
+import { assertR2Configured, createPresignedDownloadUrl } from '@/lib/r2';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hashToken, isValidRawToken } from '@/lib/tokens';
 
@@ -12,7 +12,10 @@ const consumeSchema = z.object({
   token: z.string().trim().min(1),
 });
 
-const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+};
 
 function classifyUnavailableToken(row: {
   expires_at: string;
@@ -117,10 +120,60 @@ export async function POST(request: Request) {
     );
   }
 
+  // Validate R2 config BEFORE consuming a download attempt so misconfiguration never burns tokens.
+  try {
+    assertR2Configured();
+  } catch {
+    return NextResponse.json(
+      { error: 'download_unavailable' },
+      { status: 503, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const tokenHash = hashToken(parsed.data.token);
 
   try {
     const admin = createAdminClient();
+
+    // Validate the token's asset_key against the allowlist before atomic consumption.
+    const { data: preview, error: previewErr } = await admin
+      .from('download_tokens')
+      .select('asset_key, download_count, max_downloads, expires_at')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+
+    if (previewErr) {
+      return NextResponse.json(
+        { error: 'download_unavailable' },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (!preview) {
+      return NextResponse.json(
+        { error: 'invalid_token' },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (
+      new Date(preview.expires_at).getTime() <= Date.now() ||
+      preview.download_count >= preview.max_downloads
+    ) {
+      const classified = classifyUnavailableToken(preview);
+      return NextResponse.json(
+        { error: classified.error },
+        { status: classified.status, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (!getPlannerAsset(preview.asset_key)) {
+      return NextResponse.json(
+        { error: 'download_unavailable' },
+        { status: 503, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const { data: rows, error } = await admin.rpc('consume_download_token', {
       p_token_hash: tokenHash,
     });

@@ -807,6 +807,93 @@ async function main() {
     },
   );
 
+  await check(
+    'service_role claim_retry_deliveries reclaims stale sending rows and skips fresh ones',
+    async () => {
+      const { error: clearErr } = await serviceClient
+        .from('email_deliveries')
+        .delete()
+        .eq('lead_id', leadId);
+      assert(
+        !clearErr,
+        clearErr?.message ?? 'failed clearing prior deliveries',
+      );
+
+      const staleUpdatedAt = new Date(Date.now() - 6 * 60_000).toISOString();
+      const freshUpdatedAt = new Date().toISOString();
+
+      const { data: seeded, error: seedErr } = await serviceClient
+        .from('email_deliveries')
+        .insert([
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-stale-sending-${runId}`,
+            template: 'planner-link',
+            status: 'sending',
+            attempts: 1,
+            max_attempts: 3,
+            updated_at: staleUpdatedAt,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-fresh-sending-${runId}`,
+            template: 'planner-link',
+            status: 'sending',
+            attempts: 1,
+            max_attempts: 3,
+            updated_at: freshUpdatedAt,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-stale-exhausted-${runId}`,
+            template: 'planner-link',
+            status: 'sending',
+            attempts: 3,
+            max_attempts: 3,
+            updated_at: staleUpdatedAt,
+          },
+        ])
+        .select('id, idempotency_key');
+      assert(
+        !seedErr && seeded,
+        seedErr?.message ?? 'failed seeding sending lease rows',
+      );
+
+      const staleId = seeded.find((r) =>
+        r.idempotency_key.startsWith('claim-stale-sending-'),
+      )?.id;
+      const freshId = seeded.find((r) =>
+        r.idempotency_key.startsWith('claim-fresh-sending-'),
+      )?.id;
+      const exhaustedId = seeded.find((r) =>
+        r.idempotency_key.startsWith('claim-stale-exhausted-'),
+      )?.id;
+
+      const claimRes = await serviceClient.rpc('claim_retry_deliveries', {
+        p_limit: 10,
+      });
+      assert(!claimRes.error, claimRes.error?.message);
+      const claimedIds = new Set((claimRes.data ?? []).map((r) => r.id));
+      assert(
+        claimedIds.has(staleId),
+        'expected stale sending row to be reclaimed',
+      );
+      assert(
+        !claimedIds.has(freshId),
+        'expected fresh sending row to be skipped',
+      );
+      assert(
+        !claimedIds.has(exhaustedId),
+        'expected exhausted stale sending row to be skipped',
+      );
+      const reclaimedRow = claimRes.data.find((r) => r.id === staleId);
+      assert(
+        reclaimedRow?.attempts === 2 && reclaimedRow?.status === 'sending',
+        `expected reclaimed attempts=2 status='sending', got ${JSON.stringify(reclaimedRow)}`,
+      );
+    },
+  );
+
   // Positive + isolation check for admin_users aal2 self-read
   await check(
     'authenticated(aal2) admin sees only own admin_users row',
