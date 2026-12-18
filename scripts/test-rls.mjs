@@ -95,10 +95,20 @@ if (!supabaseUrl || !anonKey || !serviceRoleKey) {
   process.exit(1);
 }
 
-const isLocalHost =
-  supabaseUrl.startsWith('http://127.0.0.1') ||
-  supabaseUrl.startsWith('http://localhost');
-if (!isLocalHost) {
+let parsedSupabaseUrl;
+try {
+  parsedSupabaseUrl = new URL(supabaseUrl);
+} catch {
+  console.error(`Invalid NEXT_PUBLIC_SUPABASE_URL: ${supabaseUrl}`);
+  process.exit(1);
+}
+
+const ALLOWED_LOCAL_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+if (
+  (parsedSupabaseUrl.protocol !== 'http:' &&
+    parsedSupabaseUrl.protocol !== 'https:') ||
+  !ALLOWED_LOCAL_HOSTNAMES.has(parsedSupabaseUrl.hostname)
+) {
   console.error(
     `Refusing to run destructive RLS test script against non-local URL: ${supabaseUrl}`,
   );
@@ -634,7 +644,168 @@ async function main() {
         assertDenied(rpcRes.error, `${roleName} RPC consume_download_token`);
       },
     );
+
+    await check(
+      `${roleName} blocked from executing claim_retry_deliveries`,
+      async () => {
+        const rpcRes = await client.rpc('claim_retry_deliveries', {
+          p_limit: 5,
+        });
+        assertDenied(rpcRes.error, `${roleName} RPC claim_retry_deliveries`);
+      },
+    );
   }
+
+  // claim_retry_deliveries permissions, filtering, clamping, and concurrency
+  await check(
+    'service_role claim_retry_deliveries filters, clamps, and is concurrent-safe',
+    async () => {
+      // Clear earlier email_deliveries rows for this lead so the queue order is deterministic
+      const { error: clearErr } = await serviceClient
+        .from('email_deliveries')
+        .delete()
+        .eq('lead_id', leadId);
+      assert(
+        !clearErr,
+        clearErr?.message ?? 'failed clearing prior deliveries',
+      );
+
+      const past = new Date(Date.now() - 60_000).toISOString();
+      const future = new Date(Date.now() + 3600_000).toISOString();
+
+      const { data: seeded, error: seedErr } = await serviceClient
+        .from('email_deliveries')
+        .insert([
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-elig-null-${runId}`,
+            template: 'planner-link',
+            status: 'queued',
+            attempts: 0,
+            max_attempts: 3,
+            next_retry_at: null,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-elig-past-1-${runId}`,
+            template: 'planner-link',
+            status: 'failed',
+            attempts: 1,
+            max_attempts: 3,
+            next_retry_at: past,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-elig-past-2-${runId}`,
+            template: 'planner-link',
+            status: 'failed',
+            attempts: 1,
+            max_attempts: 3,
+            next_retry_at: past,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-future-${runId}`,
+            template: 'planner-link',
+            status: 'failed',
+            attempts: 1,
+            max_attempts: 3,
+            next_retry_at: future,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-exhausted-${runId}`,
+            template: 'planner-link',
+            status: 'failed',
+            attempts: 3,
+            max_attempts: 3,
+            next_retry_at: past,
+          },
+          {
+            lead_id: leadId,
+            idempotency_key: `claim-sent-${runId}`,
+            template: 'planner-link',
+            status: 'sent',
+            attempts: 1,
+            max_attempts: 3,
+            next_retry_at: null,
+          },
+        ])
+        .select('id, idempotency_key');
+      assert(
+        !seedErr && seeded,
+        seedErr?.message ?? 'failed seeding retry rows',
+      );
+
+      const ourEligibleIds = new Set(
+        seeded
+          .filter((r) => r.idempotency_key.startsWith('claim-elig-'))
+          .map((r) => r.id),
+      );
+      const ourIneligibleIds = new Set(
+        seeded
+          .filter((r) => !r.idempotency_key.startsWith('claim-elig-'))
+          .map((r) => r.id),
+      );
+
+      // Clamping: p_limit=0 should be clamped to 1
+      const clampRes = await serviceClient.rpc('claim_retry_deliveries', {
+        p_limit: 0,
+      });
+      assert(!clampRes.error, clampRes.error?.message);
+      assert(
+        Array.isArray(clampRes.data) && clampRes.data.length === 1,
+        `expected p_limit=0 to clamp to 1 row, got ${clampRes.data?.length}`,
+      );
+      assert(
+        clampRes.data[0].status === 'sending',
+        `expected claimed row status='sending', got ${clampRes.data[0].status}`,
+      );
+      const firstId = clampRes.data[0].id;
+      assert(
+        ourEligibleIds.has(firstId),
+        `expected first claimed id in eligible set, got ${firstId}`,
+      );
+
+      // Concurrent claims for remaining 2 eligible rows must be strictly disjoint
+      const [cA, cB] = await Promise.all([
+        serviceClient.rpc('claim_retry_deliveries', { p_limit: 2 }),
+        serviceClient.rpc('claim_retry_deliveries', { p_limit: 2 }),
+      ]);
+      assert(!cA.error && !cB.error, cA.error?.message ?? cB.error?.message);
+      const idsA = (cA.data ?? []).map((r) => r.id);
+      const idsB = (cB.data ?? []).map((r) => r.id);
+      const overlap = idsA.filter((id) => idsB.includes(id));
+      assert(
+        overlap.length === 0,
+        `concurrent claim overlap detected: ${overlap.join(', ')}`,
+      );
+      const allClaimed = new Set([firstId, ...idsA, ...idsB]);
+      assert(
+        allClaimed.size === 3,
+        `expected 3 total eligible rows claimed, got ${allClaimed.size}`,
+      );
+      for (const badId of ourIneligibleIds) {
+        assert(
+          !allClaimed.has(badId),
+          `ineligible row ${badId} must not be claimed`,
+        );
+      }
+
+      // No remaining eligible rows
+      const emptyRes = await serviceClient.rpc('claim_retry_deliveries', {
+        p_limit: 10,
+      });
+      assert(!emptyRes.error, emptyRes.error?.message);
+      const leftover = (emptyRes.data ?? []).filter(
+        (r) => ourEligibleIds.has(r.id) || ourIneligibleIds.has(r.id),
+      );
+      assert(
+        leftover.length === 0,
+        `expected 0 leftover claimed rows, got ${leftover.length}`,
+      );
+    },
+  );
 
   // Positive + isolation check for admin_users aal2 self-read
   await check(
@@ -684,6 +855,10 @@ async function main() {
         p_token_hash: validTokenHash,
       });
       assertDenied(rpcRes.error, 'aal2 RPC consume_download_token');
+      const claimRes = await aal2Admin1Client.rpc('claim_retry_deliveries', {
+        p_limit: 5,
+      });
+      assertDenied(claimRes.error, 'aal2 RPC claim_retry_deliveries');
     },
   );
 }
@@ -691,12 +866,20 @@ async function main() {
 try {
   await main();
 } finally {
+  // Explicitly clean up every table in FK-safe child-first order
   for (const wk of createdWebhookKeys) {
     await serviceClient
       .from('webhook_events')
       .delete()
       .eq('provider', wk.provider)
       .eq('event_id', wk.event_id);
+  }
+  for (const id of createdLeadIds) {
+    await serviceClient.from('email_deliveries').delete().eq('lead_id', id);
+    await serviceClient.from('download_tokens').delete().eq('lead_id', id);
+  }
+  for (const id of createdUserIds) {
+    await serviceClient.from('admin_users').delete().eq('user_id', id);
   }
   for (const id of createdLeadIds) {
     await serviceClient.from('leads').delete().eq('id', id);

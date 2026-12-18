@@ -206,6 +206,29 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      claim_retry_deliveries: {
+        Args: { p_limit?: number };
+        Returns: {
+          attempts: number;
+          created_at: string;
+          id: string;
+          idempotency_key: string;
+          last_error: string | null;
+          lead_id: string;
+          max_attempts: number;
+          next_retry_at: string | null;
+          provider_message_id: string | null;
+          status: string;
+          template: string;
+          updated_at: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'email_deliveries';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       consume_download_token: {
         Args: { p_token_hash: string };
         Returns: {

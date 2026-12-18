@@ -91,4 +91,33 @@ describe('lib/env and lib/env.public', () => {
 
     expect(schemaKeys).toEqual(exampleKeys);
   });
+
+  it('keeps scripts/check-prod-env.ts in sync with publicEnvSchema and serverEnvSchema', async () => {
+    for (const [key, value] of Object.entries(REQUIRED_LOCAL_ENV)) {
+      vi.stubEnv(key, value);
+    }
+
+    const { publicEnvSchema } = await import('@/lib/env.public');
+    const { serverEnvSchema } = await import('@/lib/env');
+
+    const checkScriptSource = readFileSync(
+      resolve(process.cwd(), 'scripts/check-prod-env.ts'),
+      'utf8',
+    );
+    const arrayMatch = checkScriptSource.match(
+      /const REQUIRED_PRODUCTION_ENV_VARS = \[([\s\S]*?)\] as const;/,
+    );
+    expect(arrayMatch).not.toBeNull();
+    const scriptKeys = Array.from(
+      arrayMatch![1].matchAll(/'([A-Z0-9_]+)'/g),
+      (m) => m[1],
+    );
+
+    const schemaKeys = [
+      ...Object.keys(publicEnvSchema.shape),
+      ...Object.keys(serverEnvSchema.shape),
+    ];
+
+    expect(scriptKeys).toEqual(schemaKeys);
+  });
 });
