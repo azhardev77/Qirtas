@@ -33,7 +33,7 @@ export function PlannerHeroCard() {
           <p className="inline-block rounded-lg bg-amberInk/80 px-2.5 py-1 text-xs font-medium text-ink">
             Edition: 2026–2027
           </p>
-          <p className="mt-3 font-display text-2xl font-semibold leading-tight text-amberInk">
+          <p className="mt-3 inline-block rounded-lg bg-amberInk/85 px-2.5 py-1 font-display text-2xl font-semibold leading-tight text-ink">
             Daily &amp; Ramadan Planner
           </p>
           <p className="mt-1 inline-block rounded-md bg-amberInk/80 px-2 py-0.5 text-xs font-medium text-ink">
