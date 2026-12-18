@@ -7,6 +7,31 @@ export type Json =
   | Json[];
 
 export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
   public: {
     Tables: {
       admin_users: {
@@ -170,6 +195,172 @@ export type Database = {
         };
         Relationships: [];
       };
+      planner_posts: {
+        Row: {
+          author_credit: string;
+          category: string;
+          comments_count: number;
+          cover_storage_key: string | null;
+          created_at: string;
+          description: string;
+          file_size_bytes: number;
+          id: string;
+          likes_count: number;
+          original_filename: string;
+          page_count: number | null;
+          post_date: string;
+          published_at: string | null;
+          sha256_hex: string;
+          slug: string;
+          status: string;
+          storage_driver: string;
+          storage_key: string;
+          title: string;
+          updated_at: string;
+          uploaded_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_credit?: string;
+          category: string;
+          comments_count?: number;
+          cover_storage_key?: string | null;
+          created_at?: string;
+          description?: string;
+          file_size_bytes: number;
+          id?: string;
+          likes_count?: number;
+          original_filename: string;
+          page_count?: number | null;
+          post_date: string;
+          published_at?: string | null;
+          sha256_hex: string;
+          slug: string;
+          status?: string;
+          storage_driver: string;
+          storage_key: string;
+          title: string;
+          updated_at?: string;
+          uploaded_by?: string | null;
+        };
+        Update: {
+          author_credit?: string;
+          category?: string;
+          comments_count?: number;
+          cover_storage_key?: string | null;
+          created_at?: string;
+          description?: string;
+          file_size_bytes?: number;
+          id?: string;
+          likes_count?: number;
+          original_filename?: string;
+          page_count?: number | null;
+          post_date?: string;
+          published_at?: string | null;
+          sha256_hex?: string;
+          slug?: string;
+          status?: string;
+          storage_driver?: string;
+          storage_key?: string;
+          title?: string;
+          updated_at?: string;
+          uploaded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'planner_posts_uploaded_by_fkey';
+            columns: ['uploaded_by'];
+            isOneToOne: false;
+            referencedRelation: 'admin_users';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
+      post_comments: {
+        Row: {
+          body: string;
+          created_at: string;
+          display_name: string;
+          id: string;
+          moderated_at: string | null;
+          moderated_by: string | null;
+          post_id: string;
+          status: string;
+          updated_at: string;
+          visitor_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          display_name: string;
+          id?: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          post_id: string;
+          status?: string;
+          updated_at?: string;
+          visitor_hash: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          display_name?: string;
+          id?: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          post_id?: string;
+          status?: string;
+          updated_at?: string;
+          visitor_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'post_comments_moderated_by_fkey';
+            columns: ['moderated_by'];
+            isOneToOne: false;
+            referencedRelation: 'admin_users';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'post_comments_post_id_fkey';
+            columns: ['post_id'];
+            isOneToOne: false;
+            referencedRelation: 'planner_posts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      post_likes: {
+        Row: {
+          created_at: string;
+          id: string;
+          post_id: string;
+          visitor_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          post_id: string;
+          visitor_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          post_id?: string;
+          visitor_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'post_likes_post_id_fkey';
+            columns: ['post_id'];
+            isOneToOne: false;
+            referencedRelation: 'planner_posts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       webhook_events: {
         Row: {
           created_at: string;
@@ -239,6 +430,38 @@ export type Database = {
           last_downloaded_at: string;
           lead_id: string;
           max_downloads: number;
+        }[];
+      };
+      moderate_post_comment: {
+        Args: {
+          p_admin_id: string;
+          p_comment_id: string;
+          p_new_status: string;
+        };
+        Returns: {
+          body: string;
+          created_at: string;
+          display_name: string;
+          id: string;
+          moderated_at: string | null;
+          moderated_by: string | null;
+          post_id: string;
+          status: string;
+          updated_at: string;
+          visitor_hash: string;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'post_comments';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      toggle_post_like: {
+        Args: { p_post_id: string; p_visitor_hash: string };
+        Returns: {
+          liked: boolean;
+          likes_count: number;
         }[];
       };
     };
@@ -369,6 +592,9 @@ export type CompositeTypes<
     : never;
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {},
   },

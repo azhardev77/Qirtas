@@ -152,6 +152,7 @@ const runId = randomBytes(6).toString('hex');
 const createdLeadIds = [];
 const createdUserIds = [];
 const createdWebhookKeys = [];
+const createdPostIds = [];
 
 const adminEmail1 = `rls-admin-1-${runId}@example.test`;
 const adminEmail2 = `rls-admin-2-${runId}@example.test`;
@@ -948,6 +949,323 @@ async function main() {
       assertDenied(claimRes.error, 'aal2 RPC claim_retry_deliveries');
     },
   );
+
+  // Checkpoint 1: planner_posts, post_likes, post_comments constraints, RLS, and RPCs
+  let publishedPostId = '';
+  let draftPostId = '';
+
+  await check(
+    'service_role planner_posts constraints reject traversal, >35MB, bad category/status',
+    async () => {
+      const validHash = sha256Hex(`pdf-${runId}`);
+      const basePost = {
+        slug: `rls-pub-${runId}`,
+        title: 'RLS Published Test Planner',
+        description: 'Temporary RLS test post',
+        category: 'ramadan_planner',
+        post_date: '2026-12-19',
+        storage_driver: 'local',
+        storage_key: `posts/2026/12/19/rls-pub-${runId}.pdf`,
+        original_filename: 'rls-pub.pdf',
+        file_size_bytes: 1024,
+        page_count: 10,
+        sha256_hex: validHash,
+        status: 'published',
+        uploaded_by: u1.user.id,
+        published_at: new Date().toISOString(),
+      };
+
+      const { data: pub, error: pubErr } = await serviceClient
+        .from('planner_posts')
+        .insert(basePost)
+        .select('id')
+        .single();
+      assert(
+        !pubErr && pub,
+        pubErr?.message ?? 'failed inserting published post',
+      );
+      publishedPostId = pub.id;
+      createdPostIds.push(publishedPostId);
+
+      const { data: drf, error: drfErr } = await serviceClient
+        .from('planner_posts')
+        .insert({
+          ...basePost,
+          slug: `rls-draft-${runId}`,
+          storage_key: `posts/2026/12/19/rls-draft-${runId}.pdf`,
+          status: 'draft',
+          published_at: null,
+        })
+        .select('id')
+        .single();
+      assert(!drfErr && drf, drfErr?.message ?? 'failed inserting draft post');
+      draftPostId = drf.id;
+      createdPostIds.push(draftPostId);
+
+      const badTraversal = await serviceClient.from('planner_posts').insert({
+        ...basePost,
+        slug: `rls-trav-${runId}`,
+        storage_key: 'posts/2026/12/19/../secret.pdf',
+      });
+      assert(
+        badTraversal.error && badTraversal.error.code === '23514',
+        `expected 23514 on traversal storage_key, got ${badTraversal.error?.code}`,
+      );
+
+      const badSize = await serviceClient.from('planner_posts').insert({
+        ...basePost,
+        slug: `rls-size-${runId}`,
+        storage_key: `posts/2026/12/19/rls-size-${runId}.pdf`,
+        file_size_bytes: 36700161,
+      });
+      assert(
+        badSize.error && badSize.error.code === '23514',
+        `expected 23514 on >35MB file_size_bytes, got ${badSize.error?.code}`,
+      );
+
+      const badCat = await serviceClient.from('planner_posts').insert({
+        ...basePost,
+        slug: `rls-cat-${runId}`,
+        storage_key: `posts/2026/12/19/rls-cat-${runId}.pdf`,
+        category: 'paid_course',
+      });
+      assert(
+        badCat.error && badCat.error.code === '23514',
+        `expected 23514 on invalid category, got ${badCat.error?.code}`,
+      );
+
+      const badStatus = await serviceClient.from('planner_posts').insert({
+        ...basePost,
+        slug: `rls-stat-${runId}`,
+        storage_key: `posts/2026/12/19/rls-stat-${runId}.pdf`,
+        status: 'deleted',
+      });
+      assert(
+        badStatus.error && badStatus.error.code === '23514',
+        `expected 23514 on invalid status, got ${badStatus.error?.code}`,
+      );
+    },
+  );
+
+  for (const [roleName, client] of [
+    ['anon', anonClient],
+    ['authenticated(aal1)', aal1Client],
+    ['authenticated(aal2)', aal2Admin1Client],
+  ]) {
+    await check(
+      `${roleName} blocked from planner_posts, post_likes, post_comments and RPCs`,
+      async () => {
+        const visitorHash = sha256Hex(`blocked-visitor-${runId}`);
+        for (const tbl of ['planner_posts', 'post_likes', 'post_comments']) {
+          const sel = await client.from(tbl).select('*');
+          assertDenied(sel.error, `${roleName} SELECT ${tbl}`);
+        }
+        const insPost = await client.from('planner_posts').insert({
+          slug: `blocked-${randomUUID().slice(0, 8)}`,
+          title: 'Blocked',
+          category: 'guide',
+          post_date: '2026-12-19',
+          storage_driver: 'local',
+          storage_key: `posts/2026/12/19/blocked-${randomUUID().slice(0, 8)}.pdf`,
+          original_filename: 'blocked.pdf',
+          file_size_bytes: 100,
+          sha256_hex: visitorHash,
+        });
+        assertDenied(insPost.error, `${roleName} INSERT planner_posts`);
+
+        const likeRpc = await client.rpc('toggle_post_like', {
+          p_post_id: publishedPostId,
+          p_visitor_hash: visitorHash,
+        });
+        assertDenied(likeRpc.error, `${roleName} RPC toggle_post_like`);
+
+        const modRpc = await client.rpc('moderate_post_comment', {
+          p_comment_id: randomUUID(),
+          p_new_status: 'approved',
+          p_admin_id: u1.user.id,
+        });
+        assertDenied(modRpc.error, `${roleName} RPC moderate_post_comment`);
+      },
+    );
+  }
+
+  await check(
+    'service_role toggle_post_like blocks draft posts and stays accurate under concurrency',
+    async () => {
+      const v1 = sha256Hex(`visitor-1-${runId}`);
+      const v2 = sha256Hex(`visitor-2-${runId}`);
+
+      const draftLike = await serviceClient.rpc('toggle_post_like', {
+        p_post_id: draftPostId,
+        p_visitor_hash: v1,
+      });
+      assert(!draftLike.error, draftLike.error?.message);
+      assert(
+        Array.isArray(draftLike.data) && draftLike.data.length === 0,
+        'draft post toggle_post_like must return 0 rows',
+      );
+
+      // Two distinct visitors liking concurrently must yield likes_count = 2
+      const [l1, l2] = await Promise.all([
+        serviceClient.rpc('toggle_post_like', {
+          p_post_id: publishedPostId,
+          p_visitor_hash: v1,
+        }),
+        serviceClient.rpc('toggle_post_like', {
+          p_post_id: publishedPostId,
+          p_visitor_hash: v2,
+        }),
+      ]);
+      assert(!l1.error && !l2.error, l1.error?.message ?? l2.error?.message);
+
+      const { data: postAfter2 } = await serviceClient
+        .from('planner_posts')
+        .select('likes_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        postAfter2?.likes_count === 2,
+        `expected likes_count=2 after 2 concurrent likes, got ${postAfter2?.likes_count}`,
+      );
+
+      // Concurrent double-toggle from same visitor must keep likes_count consistent with post_likes rows
+      await Promise.all([
+        serviceClient.rpc('toggle_post_like', {
+          p_post_id: publishedPostId,
+          p_visitor_hash: v1,
+        }),
+        serviceClient.rpc('toggle_post_like', {
+          p_post_id: publishedPostId,
+          p_visitor_hash: v1,
+        }),
+      ]);
+      const { count: realCount } = await serviceClient
+        .from('post_likes')
+        .select('*', { count: 'exact', head: true })
+        .eq('post_id', publishedPostId);
+      const { data: postAfterRace } = await serviceClient
+        .from('planner_posts')
+        .select('likes_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        postAfterRace?.likes_count === realCount,
+        `likes_count (${postAfterRace?.likes_count}) drifted from post_likes count (${realCount})`,
+      );
+    },
+  );
+
+  await check(
+    'service_role moderate_post_comment tracks approved-only comments_count accurately',
+    async () => {
+      const vHash = sha256Hex(`commenter-${runId}`);
+      const { data: inserted, error: insErr } = await serviceClient
+        .from('post_comments')
+        .insert([
+          {
+            post_id: publishedPostId,
+            display_name: 'Reader One',
+            body: 'JazakAllah khair for this free planner.',
+            visitor_hash: vHash,
+            status: 'pending',
+          },
+          {
+            post_id: publishedPostId,
+            display_name: 'Reader Two',
+            body: 'Very helpful Ramadan checklist.',
+            visitor_hash: vHash,
+            status: 'pending',
+          },
+        ])
+        .select('id');
+      assert(
+        !insErr && inserted?.length === 2,
+        insErr?.message ?? 'insert failed',
+      );
+
+      const [c1, c2] = inserted;
+
+      // Pending excluded
+      const before = await serviceClient
+        .from('planner_posts')
+        .select('comments_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        before.data?.comments_count === 0,
+        'pending comments must not count',
+      );
+
+      // Invalid status rejected
+      const badMod = await serviceClient.rpc('moderate_post_comment', {
+        p_comment_id: c1.id,
+        p_new_status: 'pending',
+        p_admin_id: u1.user.id,
+      });
+      assert(
+        badMod.error && badMod.error.code === '22023',
+        `expected 22023 for invalid status, got ${badMod.error?.code}`,
+      );
+
+      // Approve c1 -> 1, approve c2 -> 2, reject c1 -> 1, hide c2 -> 0
+      const a1 = await serviceClient.rpc('moderate_post_comment', {
+        p_comment_id: c1.id,
+        p_new_status: 'approved',
+        p_admin_id: u1.user.id,
+      });
+      assert(
+        !a1.error && a1.data?.[0]?.status === 'approved',
+        a1.error?.message,
+      );
+
+      const a2 = await serviceClient.rpc('moderate_post_comment', {
+        p_comment_id: c2.id,
+        p_new_status: 'approved',
+        p_admin_id: u1.user.id,
+      });
+      assert(!a2.error, a2.error?.message);
+
+      let postCheck = await serviceClient
+        .from('planner_posts')
+        .select('comments_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        postCheck.data?.comments_count === 2,
+        `expected 2 approved comments, got ${postCheck.data?.comments_count}`,
+      );
+
+      await serviceClient.rpc('moderate_post_comment', {
+        p_comment_id: c1.id,
+        p_new_status: 'rejected',
+        p_admin_id: u1.user.id,
+      });
+      postCheck = await serviceClient
+        .from('planner_posts')
+        .select('comments_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        postCheck.data?.comments_count === 1,
+        `expected 1 approved comment after reject, got ${postCheck.data?.comments_count}`,
+      );
+
+      await serviceClient.rpc('moderate_post_comment', {
+        p_comment_id: c2.id,
+        p_new_status: 'hidden',
+        p_admin_id: u1.user.id,
+      });
+      postCheck = await serviceClient
+        .from('planner_posts')
+        .select('comments_count')
+        .eq('id', publishedPostId)
+        .single();
+      assert(
+        postCheck.data?.comments_count === 0,
+        `expected 0 approved comments after hide, got ${postCheck.data?.comments_count}`,
+      );
+    },
+  );
 }
 
 try {
@@ -964,6 +1282,11 @@ try {
   for (const id of createdLeadIds) {
     await serviceClient.from('email_deliveries').delete().eq('lead_id', id);
     await serviceClient.from('download_tokens').delete().eq('lead_id', id);
+  }
+  for (const id of createdPostIds) {
+    await serviceClient.from('post_comments').delete().eq('post_id', id);
+    await serviceClient.from('post_likes').delete().eq('post_id', id);
+    await serviceClient.from('planner_posts').delete().eq('id', id);
   }
   for (const id of createdUserIds) {
     await serviceClient.from('admin_users').delete().eq('user_id', id);
