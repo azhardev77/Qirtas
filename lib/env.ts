@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import { publicEnv, publicEnvSchema, type PublicEnv } from './env.public';
+import { PUBLIC_ENV_KEYS, publicEnv, type PublicEnv } from './env.public';
 
 const optionalNonEmpty = z.string().min(1).optional();
 const optionalUrl = z.url().optional();
@@ -59,7 +59,8 @@ export const serverEnv: ServerEnv = parseServerEnv(process.env);
 export function requireEnv<K extends EnvKey>(
   key: K,
 ): NonNullable<(PublicEnv & ServerEnv)[K]> {
-  const value = Object.prototype.hasOwnProperty.call(publicEnvSchema.shape, key)
+  const isPublic = (PUBLIC_ENV_KEYS as readonly string[]).includes(key);
+  const value = isPublic
     ? publicEnv[key as keyof PublicEnv]
     : serverEnv[key as keyof ServerEnv];
 

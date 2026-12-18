@@ -25,6 +25,7 @@ describe('lib/env and lib/env.public', () => {
       'utf8',
     );
     expect(publicSource).not.toContain('server-only');
+    expect(publicSource).not.toContain("from 'zod'");
 
     const { publicEnv, parsePublicEnv } = await import('@/lib/env.public');
 
@@ -41,6 +42,13 @@ describe('lib/env and lib/env.public', () => {
     expect(() => parsePublicEnv({})).toThrow(
       /Invalid public environment variables/,
     );
+    expect(() =>
+      parsePublicEnv({
+        NEXT_PUBLIC_SITE_URL: 'ftp://invalid.example',
+        NEXT_PUBLIC_SUPABASE_URL: 'not-a-url',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'abc',
+      }),
+    ).toThrow(/Invalid public environment variables/);
   });
 
   it('parses server env with server-only guard and validates requireEnv', async () => {
@@ -73,7 +81,7 @@ describe('lib/env and lib/env.public', () => {
       vi.stubEnv(key, value);
     }
 
-    const { publicEnvSchema } = await import('@/lib/env.public');
+    const { PUBLIC_ENV_KEYS } = await import('@/lib/env.public');
     const { serverEnvSchema } = await import('@/lib/env');
 
     const exampleKeys = readFileSync(
@@ -85,7 +93,7 @@ describe('lib/env and lib/env.public', () => {
       .map((line) => line.split('=')[0]);
 
     const schemaKeys = [
-      ...Object.keys(publicEnvSchema.shape),
+      ...PUBLIC_ENV_KEYS,
       ...Object.keys(serverEnvSchema.shape),
     ];
 
@@ -97,7 +105,7 @@ describe('lib/env and lib/env.public', () => {
       vi.stubEnv(key, value);
     }
 
-    const { publicEnvSchema } = await import('@/lib/env.public');
+    const { PUBLIC_ENV_KEYS } = await import('@/lib/env.public');
     const { serverEnvSchema } = await import('@/lib/env');
 
     const checkScriptSource = readFileSync(
@@ -114,7 +122,7 @@ describe('lib/env and lib/env.public', () => {
     );
 
     const schemaKeys = [
-      ...Object.keys(publicEnvSchema.shape),
+      ...PUBLIC_ENV_KEYS,
       ...Object.keys(serverEnvSchema.shape),
     ];
 

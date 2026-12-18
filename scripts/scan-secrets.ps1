@@ -21,7 +21,13 @@ $skipFiles = @('scripts/scan-secrets.ps1', 'pnpm-lock.yaml')
 $jwtRegex = 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
 
 function Test-IsPublicAnonJwt {
-  param([string]$Jwt)
+  param(
+    [string]$Jwt,
+    [string]$ConfiguredAnonKey
+  )
+  if ($ConfiguredAnonKey -and ($Jwt -ne $ConfiguredAnonKey)) {
+    return $false
+  }
   try {
     $parts = $Jwt.Split('.')
     if ($parts.Count -ne 3) { return $false }
@@ -53,7 +59,7 @@ function Scan-TextContent {
       if ($p.Name -eq 'Hardcoded JWT token' -and $AllowPublicAnonJwt) {
         $matchesList = [regex]::Matches($line, $jwtRegex)
         foreach ($m in $matchesList) {
-          if (-not (Test-IsPublicAnonJwt -Jwt $m.Value)) {
+          if (-not (Test-IsPublicAnonJwt -Jwt $m.Value -ConfiguredAnonKey $configuredAnonKey)) {
             $hits.Add("$Label`:$($i + 1) [Non-anon JWT in client bundle]")
           }
         }
@@ -69,6 +75,7 @@ function Scan-TextContent {
 # Load non-public local secret values (in memory only, never printed) for .next/static leak detection
 $envLocalPath = Join-Path $repoRoot '.env.local'
 $privateEnvValues = @()
+$configuredAnonKey = ''
 if (Test-Path $envLocalPath -PathType Leaf) {
   foreach ($rawLine in (Get-Content -LiteralPath $envLocalPath)) {
     $t = $rawLine.Trim()
@@ -77,6 +84,13 @@ if (Test-Path $envLocalPath -PathType Leaf) {
     if ($eq -le 0) { continue }
     $key = $t.Substring(0, $eq).Trim()
     $val = $t.Substring($eq + 1).Trim()
+    if (($val.StartsWith('"') -and $val.EndsWith('"')) -or ($val.StartsWith("'") -and $val.EndsWith("'"))) {
+      $val = $val.Substring(1, $val.Length - 2)
+    }
+    if ($key -eq 'NEXT_PUBLIC_SUPABASE_ANON_KEY') {
+      $configuredAnonKey = $val
+      continue
+    }
     if ($key.StartsWith('NEXT_PUBLIC_')) { continue }
     if ($val.Length -ge 12) {
       $privateEnvValues += @{ Key = $key; Value = $val }
