@@ -1,6 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('server-only', () => ({}));
 
 const REQUIRED_LOCAL_ENV = {
   NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
@@ -9,18 +9,24 @@ const REQUIRED_LOCAL_ENV = {
   SUPABASE_SERVICE_ROLE_KEY: 'local-service-role-key',
 } as const;
 
-describe('lib/env', () => {
+describe('lib/env and lib/env.public', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
-  it('parses public and server env with only Phase 0 required variables', async () => {
+  it('parses public env without importing server-only', async () => {
     for (const [key, value] of Object.entries(REQUIRED_LOCAL_ENV)) {
       vi.stubEnv(key, value);
     }
 
-    const { publicEnv, serverEnv, requireEnv } = await import('@/lib/env');
+    const publicSource = readFileSync(
+      resolve(process.cwd(), 'lib/env.public.ts'),
+      'utf8',
+    );
+    expect(publicSource).not.toContain('server-only');
+
+    const { publicEnv, parsePublicEnv } = await import('@/lib/env.public');
 
     expect(publicEnv.NEXT_PUBLIC_SITE_URL).toBe(
       REQUIRED_LOCAL_ENV.NEXT_PUBLIC_SITE_URL,
@@ -31,6 +37,25 @@ describe('lib/env', () => {
     expect(publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY).toBe(
       REQUIRED_LOCAL_ENV.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     );
+    expect(publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY).toBeUndefined();
+    expect(() => parsePublicEnv({})).toThrow(
+      /Invalid public environment variables/,
+    );
+  });
+
+  it('parses server env with server-only guard and validates requireEnv', async () => {
+    for (const [key, value] of Object.entries(REQUIRED_LOCAL_ENV)) {
+      vi.stubEnv(key, value);
+    }
+
+    const serverSource = readFileSync(
+      resolve(process.cwd(), 'lib/env.ts'),
+      'utf8',
+    );
+    expect(serverSource.startsWith("import 'server-only';")).toBe(true);
+
+    const { serverEnv, parseServerEnv, requireEnv } = await import('@/lib/env');
+
     expect(serverEnv.SUPABASE_SERVICE_ROLE_KEY).toBe(
       REQUIRED_LOCAL_ENV.SUPABASE_SERVICE_ROLE_KEY,
     );
@@ -38,17 +63,32 @@ describe('lib/env', () => {
     expect(() => requireEnv('RESEND_API_KEY')).toThrow(
       'Missing required environment variable: RESEND_API_KEY',
     );
+    expect(() => parseServerEnv({})).toThrow(
+      /Invalid server environment variables/,
+    );
   });
 
-  it('fails validation when a required variable is missing', async () => {
+  it('keeps .env.example in sync with publicEnvSchema and serverEnvSchema', async () => {
     for (const [key, value] of Object.entries(REQUIRED_LOCAL_ENV)) {
       vi.stubEnv(key, value);
     }
 
-    const { parseServerEnv } = await import('@/lib/env');
+    const { publicEnvSchema } = await import('@/lib/env.public');
+    const { serverEnvSchema } = await import('@/lib/env');
 
-    expect(() => parseServerEnv({})).toThrow(
-      /Invalid server environment variables/,
-    );
+    const exampleKeys = readFileSync(
+      resolve(process.cwd(), '.env.example'),
+      'utf8',
+    )
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => line.split('=')[0]);
+
+    const schemaKeys = [
+      ...Object.keys(publicEnvSchema.shape),
+      ...Object.keys(serverEnvSchema.shape),
+    ];
+
+    expect(schemaKeys).toEqual(exampleKeys);
   });
 });
