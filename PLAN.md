@@ -11,5 +11,6 @@ Qirtas is a free-only Digital Islamic Planner & Companion (`2026–2027` dated +
 - **Phase 5 (Planned):** Full local QA pass, Playwright/Axe accessibility review, bundle-size audit, and performance tuning.
 - **Phase 6 (Planned — Cloud Go-Live):**
   - Swap env drivers strictly to live values: `ALLOW_LOCAL_DRIVERS=false` (or unset), `STORAGE_DRIVER=r2`, `EMAIL_DRIVER=resend`, `RATE_LIMIT_DRIVER=upstash`, `TURNSTILE_MODE=verify`, `META_TRACKING_MODE=live` (verified by `scripts/check-prod-env.ts`).
+  - Switch admin PDF uploads from Next.js `multipart/form-data` route bodies to direct browser presigned R2 `PUT` URLs (serverless ~4.5 MB request body limit) and serve `pdfjs-dist` range reads directly from R2 CDN/signed URLs.
   - Switch `extractClientIp()` in `lib/rate-limit.ts` to read the trusted platform proxy header (e.g., `cf-connecting-ip` / Vercel `x-real-ip` or validated rightmost `x-forwarded-for`) to prevent client IP spoofing.
   - Scope Resend webhook subscriptions to required `email.*` delivery/bounce/complaint events and verify `webhook_events` cleanup retention policy.

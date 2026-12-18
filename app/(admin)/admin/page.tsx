@@ -1,7 +1,15 @@
-export default function AdminPage() {
+import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient';
+import { requireAdminAal2Page } from '@/lib/admin-auth';
+import { getTodayIST } from '@/lib/dates';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AdminPage() {
+  const admin = await requireAdminAal2Page();
   return (
-    <main className="mx-auto max-w-[500px] px-6 py-16">
-      <h1 className="font-display text-3xl text-ink">Admin Console</h1>
-    </main>
+    <AdminDashboardClient
+      adminEmail={admin.email}
+      defaultPostDate={getTodayIST()}
+    />
   );
 }

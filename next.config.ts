@@ -26,6 +26,20 @@ const nextConfig: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
         ],
       },
+      {
+        source: '/api/posts/file',
+        headers: [
+          ...TOKEN_SECURITY_HEADERS,
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+        ],
+      },
+      {
+        source: '/admin/:path*',
+        headers: [
+          ...TOKEN_SECURITY_HEADERS,
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
     ];
   },
 };
