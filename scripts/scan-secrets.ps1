@@ -18,11 +18,31 @@ $patterns = @(
 
 $hits = New-Object System.Collections.Generic.List[string]
 $skipFiles = @('scripts/scan-secrets.ps1', 'pnpm-lock.yaml')
+$jwtRegex = 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+
+function Test-IsPublicAnonJwt {
+  param([string]$Jwt)
+  try {
+    $parts = $Jwt.Split('.')
+    if ($parts.Count -ne 3) { return $false }
+    $payloadB64 = $parts[1].Replace('-', '+').Replace('_', '/')
+    switch ($payloadB64.Length % 4) {
+      2 { $payloadB64 += '==' }
+      3 { $payloadB64 += '=' }
+    }
+    $json = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payloadB64))
+    $claims = $json | ConvertFrom-Json
+    return ($claims.role -eq 'anon')
+  } catch {
+    return $false
+  }
+}
 
 function Scan-TextContent {
   param(
     [string]$Label,
-    [string]$Content
+    [string]$Content,
+    [bool]$AllowPublicAnonJwt = $false
   )
 
   if ([string]::IsNullOrEmpty($Content)) { return }
@@ -30,9 +50,36 @@ function Scan-TextContent {
   for ($i = 0; $i -lt $lines.Count; $i++) {
     $line = $lines[$i]
     foreach ($p in $patterns) {
+      if ($p.Name -eq 'Hardcoded JWT token' -and $AllowPublicAnonJwt) {
+        $matchesList = [regex]::Matches($line, $jwtRegex)
+        foreach ($m in $matchesList) {
+          if (-not (Test-IsPublicAnonJwt -Jwt $m.Value)) {
+            $hits.Add("$Label`:$($i + 1) [Non-anon JWT in client bundle]")
+          }
+        }
+        continue
+      }
       if ($line -match $p.Regex) {
         $hits.Add("$Label`:$($i + 1) [$($p.Name)]")
       }
+    }
+  }
+}
+
+# Load non-public local secret values (in memory only, never printed) for .next/static leak detection
+$envLocalPath = Join-Path $repoRoot '.env.local'
+$privateEnvValues = @()
+if (Test-Path $envLocalPath -PathType Leaf) {
+  foreach ($rawLine in (Get-Content -LiteralPath $envLocalPath)) {
+    $t = $rawLine.Trim()
+    if (-not $t -or $t.StartsWith('#')) { continue }
+    $eq = $t.IndexOf('=')
+    if ($eq -le 0) { continue }
+    $key = $t.Substring(0, $eq).Trim()
+    $val = $t.Substring($eq + 1).Trim()
+    if ($key.StartsWith('NEXT_PUBLIC_')) { continue }
+    if ($val.Length -ge 12) {
+      $privateEnvValues += @{ Key = $key; Value = $val }
     }
   }
 }
@@ -87,14 +134,21 @@ if (Test-Path $nextStaticDir -PathType Container) {
   foreach ($file in $staticFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
     $content = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction SilentlyContinue
-    Scan-TextContent -Label $rel -Content $content
+    Scan-TextContent -Label $rel -Content $content -AllowPublicAnonJwt $true
+    if ($null -ne $content) {
+      foreach ($entry in $privateEnvValues) {
+        if ($content.Contains($entry.Value)) {
+          $hits.Add("$rel [Leaked private env value: $($entry.Key)]")
+        }
+      }
+    }
   }
 }
 
 if ($hits.Count -gt 0) {
-  Write-Error "Secret scan FAILED with $($hits.Count) hit(s):"
+  [Console]::Error.WriteLine("Secret scan FAILED with $($hits.Count) hit(s):")
   foreach ($hit in $hits) {
-    Write-Error "  - $hit"
+    [Console]::Error.WriteLine("  - $hit")
   }
   exit 1
 }

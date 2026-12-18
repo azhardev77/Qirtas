@@ -71,7 +71,7 @@ export function DownloadConfirmButton({ token }: DownloadConfirmButtonProps) {
         type="button"
         onClick={handleConfirm}
         disabled={status === 'loading'}
-        className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-gold px-8 py-3 font-body text-sm font-semibold text-canvas transition-colors hover:bg-goldHover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-amberBright px-8 py-3 font-body text-sm font-semibold text-amberInk transition-colors hover:bg-amberGlow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright disabled:cursor-not-allowed disabled:opacity-60"
       >
         {status === 'loading' ? 'Preparing download...' : 'Download Planner'}
       </button>
@@ -81,7 +81,7 @@ export function DownloadConfirmButton({ token }: DownloadConfirmButtonProps) {
           {message}{' '}
           <a
             href={downloadUrl}
-            className="text-gold underline underline-offset-4 hover:text-goldHover"
+            className="text-statusMint underline underline-offset-4 hover:text-ink"
           >
             Click here if it did not start.
           </a>
@@ -89,7 +89,7 @@ export function DownloadConfirmButton({ token }: DownloadConfirmButtonProps) {
       ) : null}
 
       {status === 'error' && message ? (
-        <p role="alert" className="text-sm text-gold">
+        <p role="alert" className="text-sm text-amberBright">
           {message}
         </p>
       ) : null}

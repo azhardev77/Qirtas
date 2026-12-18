@@ -22,8 +22,9 @@ const arabicFont = Amiri({
 });
 
 export const metadata: Metadata = {
-  title: 'Qirtas',
-  description: 'Digital Islamic Planner & Ramadan Companion',
+  title: 'Qirtas — Free Digital Islamic Planner (2026–2027)',
+  description:
+    'Turn Every Day Into an Act of Ibadah. Free 105-page hyperlinked Digital Islamic Planner and Ramadan Companion for 2026–2027 + undated edition.',
 };
 
 export const viewport: Viewport = {
@@ -42,7 +43,7 @@ export default function RootLayout({
       lang="en"
       className={`${displayFont.variable} ${bodyFont.variable} ${arabicFont.variable}`}
     >
-      <body className="min-h-screen bg-canvas font-body text-ink antialiased">
+      <body className="min-h-screen font-body text-ink antialiased">
         {children}
       </body>
     </html>
