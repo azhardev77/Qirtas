@@ -1,0 +1,535 @@
+{
+  "meta": {
+    "id": "qirtas-ramadan-planner-2026-2027",
+    "title": "Qirtas Ramadan & Daily Planner",
+    "subtitle": "2026–2027 Edition • Free Clickable Digital Companion",
+    "edition": "2026–2027 (Dated + Undated Hyperlinked Edition)",
+    "authorCredit": "Written by @Propheticechoes",
+    "notice": "Free hai, sadaqah jariyah ki niyyat se. Share karein, lekin apne naam se na bechein.",
+    "outputFilename": "Qirtas_Ramadan_Planner_2026-2027.pdf",
+    "coverFilename": "ramadan-cover.png"
+  },
+  "reviewNote": "Religious citations, Arabic texts, and authentic du'a wordings marked pending review MUST be verified from primary sources by @Propheticechoes before public distribution.",
+  "dailyLessons": [
+    {
+      "day": 1,
+      "theme": "Niyyah & Fresh Start",
+      "prompt": "Write one sincere intention for this Ramadan.",
+      "verified": true
+    },
+    {
+      "day": 2,
+      "theme": "Guarding the Five Prayers",
+      "prompt": "Which prayer needs the most calm protection today?",
+      "verified": true
+    },
+    {
+      "day": 3,
+      "theme": "Steady Qur'an Pace",
+      "prompt": "Record the exact time you will open the Mushaf today.",
+      "verified": true
+    },
+    {
+      "day": 4,
+      "theme": "Gentle Speech",
+      "prompt": "Pause before replying in frustration; note one moment of restraint.",
+      "verified": true
+    },
+    {
+      "day": 5,
+      "theme": "Gratitude at Iftar",
+      "prompt": "List three quiet blessings present at your table today.",
+      "verified": true
+    },
+    {
+      "day": 6,
+      "theme": "Honoring Parents & Family",
+      "prompt": "One practical kindness you can offer at home today.",
+      "verified": true
+    },
+    {
+      "day": 7,
+      "theme": "Week 1 Check-In",
+      "prompt": "What routine worked well? What felt too heavy?",
+      "verified": true
+    },
+    {
+      "day": 8,
+      "theme": "Quiet Sadaqah",
+      "prompt": "Give something small without seeking attention.",
+      "verified": true
+    },
+    {
+      "day": 9,
+      "theme": "Mercy Toward Yourself",
+      "prompt": "If yesterday slipped, restart today without guilt.",
+      "verified": true
+    },
+    {
+      "day": 10,
+      "theme": "First Ten Days Reflection",
+      "prompt": "Notice one habit that softened your heart this week.",
+      "verified": true
+    },
+    {
+      "day": 11,
+      "theme": "Digital Discipline",
+      "prompt": "Set one distraction-free hour around Maghrib or Fajr.",
+      "verified": true
+    },
+    {
+      "day": 12,
+      "theme": "Sincere Du'a List",
+      "prompt": "Add one du'a for someone going through hardship.",
+      "verified": true
+    },
+    {
+      "day": 13,
+      "theme": "Humility in Service",
+      "prompt": "Help clear the table or serve others before yourself.",
+      "verified": true
+    },
+    {
+      "day": 14,
+      "theme": "Week 2 Check-In",
+      "prompt": "Rebalance sleep, study/work, and Qur'an blocks.",
+      "verified": true
+    },
+    {
+      "day": 15,
+      "theme": "Mid-Ramadan Reset",
+      "prompt": "Halfway mark: pick two realistic priorities for the rest.",
+      "verified": true
+    },
+    {
+      "day": 16,
+      "theme": "Forgiving Old Grudges",
+      "prompt": "Release one resentment in du'a for peace of heart.",
+      "verified": true
+    },
+    {
+      "day": 17,
+      "theme": "Mindful Wudu",
+      "prompt": "Slow down during wudu before one prayer today.",
+      "verified": true
+    },
+    {
+      "day": 18,
+      "theme": "Connecting with Meaning",
+      "prompt": "Reflect on one page of Qur'an translation today.",
+      "verified": true
+    },
+    {
+      "day": 19,
+      "theme": "Preparing for the Last Ten",
+      "prompt": "Simplify errands and late-night screens ahead of tomorrow.",
+      "verified": true
+    },
+    {
+      "day": 20,
+      "theme": "Entering the Final Stretch",
+      "prompt": "Write your focus list for the last ten nights.",
+      "verified": true
+    },
+    {
+      "day": 21,
+      "theme": "Odd Night 21",
+      "prompt": "Protect extra time for quiet prayer and personal du'a.",
+      "verified": true
+    },
+    {
+      "day": 22,
+      "theme": "Rest & Steadiness",
+      "prompt": "Take a short midday rest to preserve evening energy.",
+      "verified": true
+    },
+    {
+      "day": 23,
+      "theme": "Odd Night 23",
+      "prompt": "Revisit your deepest tawbah and gratitude lines.",
+      "verified": true
+    },
+    {
+      "day": 24,
+      "theme": "Community & Neighbors",
+      "prompt": "Check in kindly with a neighbor, friend, or relative.",
+      "verified": true
+    },
+    {
+      "day": 25,
+      "theme": "Odd Night 25",
+      "prompt": "Spend unhurried minutes in silent remembrance tonight.",
+      "verified": true
+    },
+    {
+      "day": 26,
+      "theme": "Zakat & Generosity Review",
+      "prompt": "Double-check any giving obligations and pending promises.",
+      "verified": true
+    },
+    {
+      "day": 27,
+      "theme": "Odd Night 27",
+      "prompt": "Keep the heart humble, calm, and consistent in worship.",
+      "verified": true
+    },
+    {
+      "day": 28,
+      "theme": "Carrying Habits Forward",
+      "prompt": "Choose two small habits to keep after Ramadan ends.",
+      "verified": true
+    },
+    {
+      "day": 29,
+      "theme": "Odd Night 29",
+      "prompt": "Close the month with gratitude and hope for acceptance.",
+      "verified": true
+    },
+    {
+      "day": 30,
+      "theme": "Farewell & Eid Niyyah",
+      "prompt": "Write a closing du'a asking for consistency all year.",
+      "verified": true
+    }
+  ],
+  "duaCategories": [
+    {
+      "id": "subah-shaam",
+      "title": "Subah & Shaam Adhkar",
+      "entries": [
+        {
+          "label": "Morning remembrance slot 1",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "Morning remembrance slot 2",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "Evening remembrance slot 1",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        }
+      ]
+    },
+    {
+      "id": "safar",
+      "title": "Safar (Travel) Du'as",
+      "entries": [
+        {
+          "label": "Leaving home / beginning travel",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "Returning safely from travel",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        }
+      ]
+    },
+    {
+      "id": "khana",
+      "title": "Khana (Meal, Suhoor & Iftar) Du'as",
+      "entries": [
+        {
+          "label": "Before meal / starting",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "Breaking the fast (Iftar)",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "After meal gratitude",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        }
+      ]
+    },
+    {
+      "id": "musibat",
+      "title": "Musibat, Worry & Ease Du'as",
+      "entries": [
+        {
+          "label": "Seeking relief in difficulty",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        },
+        {
+          "label": "Seeking forgiveness & calm",
+          "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+          "translation": "[Verified translation pending review by @Propheticechoes]",
+          "reference": "Pending review",
+          "verified": false
+        }
+      ]
+    }
+  ],
+  "sunnah30": [
+    { "day": 1, "item": "Renew sincere niyyah before dawn", "verified": false },
+    {
+      "day": 2,
+      "item": "Eat Suhoor mindfully (even a small portion)",
+      "verified": false
+    },
+    {
+      "day": 3,
+      "item": "Break the fast promptly at sunset",
+      "verified": false
+    },
+    { "day": 4, "item": "Smile and greet family warmly", "verified": false },
+    {
+      "day": 5,
+      "item": "Keep speech soft and avoid arguments",
+      "verified": false
+    },
+    {
+      "day": 6,
+      "item": "Share food or water with someone fasting",
+      "verified": false
+    },
+    {
+      "day": 7,
+      "item": "Maintain clean oral care / miswak habit",
+      "verified": false
+    },
+    {
+      "day": 8,
+      "item": "Arrive early for one congregational or calm prayer",
+      "verified": false
+    },
+    {
+      "day": 9,
+      "item": "Make du'a in the moments before Iftar",
+      "verified": false
+    },
+    {
+      "day": 10,
+      "item": "Recite morning & evening remembrance",
+      "verified": false
+    },
+    {
+      "day": 11,
+      "item": "Check on parents, elders, or relatives",
+      "verified": false
+    },
+    {
+      "day": 12,
+      "item": "Avoid food waste at Suhoor and Iftar",
+      "verified": false
+    },
+    { "day": 13, "item": "Give discreet charity", "verified": false },
+    {
+      "day": 14,
+      "item": "Offer gentle gratitude after every meal",
+      "verified": false
+    },
+    {
+      "day": 15,
+      "item": "Review one Sunnah habit from week 1 & 2",
+      "verified": false
+    },
+    {
+      "day": 16,
+      "item": "Keep right-side / mindful daily etiquette",
+      "verified": false
+    },
+    {
+      "day": 17,
+      "item": "Spend time helping with household chores",
+      "verified": false
+    },
+    {
+      "day": 18,
+      "item": "Practice patience when delayed or tired",
+      "verified": false
+    },
+    {
+      "day": 19,
+      "item": "Prepare a quiet corner for night worship",
+      "verified": false
+    },
+    {
+      "day": 20,
+      "item": "Increase personal reflection in the evening",
+      "verified": false
+    },
+    {
+      "day": 21,
+      "item": "Prioritize odd-night worship & du'a",
+      "verified": false
+    },
+    {
+      "day": 22,
+      "item": "Protect midday rest (qaylulah slot if able)",
+      "verified": false
+    },
+    {
+      "day": 23,
+      "item": "Revise a short surah from memory",
+      "verified": false
+    },
+    {
+      "day": 24,
+      "item": "Speak kindly to a neighbor or coworker",
+      "verified": false
+    },
+    {
+      "day": 25,
+      "item": "Pray calmly with unhurried rukoo and sujood",
+      "verified": false
+    },
+    {
+      "day": 26,
+      "item": "Review pending obligations and promises",
+      "verified": false
+    },
+    {
+      "day": 27,
+      "item": "Dedicate generous time to sincere du'a",
+      "verified": false
+    },
+    {
+      "day": 28,
+      "item": "Prepare Eid greeting notes for loved ones",
+      "verified": false
+    },
+    {
+      "day": 29,
+      "item": "Offer gratitude for reaching the final days",
+      "verified": false
+    },
+    {
+      "day": 30,
+      "item": "Choose two small habits to continue year-round",
+      "verified": false
+    }
+  ],
+  "behnonAlternatives": [
+    {
+      "title": "Quiet Dhikr & Istighfar",
+      "detail": "Keep your tongue moist with remembrance throughout the day and night.",
+      "verified": true
+    },
+    {
+      "title": "Listening to Qur'an Recitation",
+      "detail": "Listen peacefully with translation or reflection notes.",
+      "verified": true
+    },
+    {
+      "title": "Personal Du'a Time",
+      "detail": "Sit in your usual prayer window for heartfelt conversation and du'a.",
+      "verified": true
+    },
+    {
+      "title": "Serving & Feeding Fasting Family",
+      "detail": "Log Iftar preparation, charity, and acts of care as meaningful worship.",
+      "verified": true
+    },
+    {
+      "title": "Islamic Reading & Seerah Notes",
+      "detail": "Read verified books, lectures, or reflect on lessons from the Prophets.",
+      "verified": true
+    },
+    {
+      "title": "Rest Without Guilt",
+      "detail": "Honor your body gently and keep track of missed fasts calmly for later.",
+      "verified": true
+    }
+  ],
+  "shortSurahs": [
+    "Al-Fatihah (1)",
+    "Al-Ikhlas (112)",
+    "Al-Falaq (113)",
+    "An-Nas (114)",
+    "Al-Kawthar (108)",
+    "Al-Asr (103)",
+    "An-Nasr (110)",
+    "Al-Kafirun (109)",
+    "Al-Ma'un (107)",
+    "Quraysh (106)",
+    "Al-Fil (105)",
+    "Al-Humazah (104)"
+  ],
+  "itikafChecklist": [
+    "Confirm local masjid / personal arrangement and family responsibilities",
+    "Write sincere niyyah (editable note)",
+    "Pack minimal essentials: mushaf, notebook, prayer mat, toiletries, medicines",
+    "Silence non-urgent notifications and set clear boundaries",
+    "Daily rhythm: fard prayers, Qur'an, dhikr, quiet rest, du'a, reflection",
+    "Verified fiqh / ruling details: [Pending review by @Propheticechoes]"
+  ],
+  "sunnahRoze": [
+    {
+      "name": "Shawwal ke 6 Roze",
+      "slots": 6,
+      "note": "Track dates flexibly after Eid. [Verified ruling notes pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "name": "Arafah",
+      "slots": 1,
+      "note": "9 Dhul Hijjah placeholder — confirm local moon sighting. [Pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "name": "Ashura (+ paired day)",
+      "slots": 2,
+      "note": "9–10 or 10–11 Muharram placeholder — confirm local date. [Pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "name": "Monday & Thursday",
+      "slots": 8,
+      "note": "Monthly habit grid for weekly voluntary fasts.",
+      "verified": false
+    }
+  ],
+  "religiousPlaceholders": {
+    "laylatulQadrDua": {
+      "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+      "translation": "[Verified translation pending review by @Propheticechoes]",
+      "reference": "[Verified hadith source pending review by @Propheticechoes]",
+      "verified": false
+    },
+    "dailyAyatHadithNote": {
+      "text": "[Daily Ayat / Hadith entries intentionally left editable — verified text & source references pending review by @Propheticechoes]",
+      "verified": false
+    },
+    "namesOfAllahNote": {
+      "text": "[99 Names of Allah (Arabic, transliteration, verified meanings) — pending review by @Propheticechoes]",
+      "verified": false
+    },
+    "seerahTimelineNote": {
+      "text": "[Seerah milestone dates & citations — pending review by @Propheticechoes]",
+      "verified": false
+    },
+    "prophetsStoriesNote": {
+      "text": "[Prophets' stories index & verified Qur'anic references — pending review by @Propheticechoes]",
+      "verified": false
+    }
+  }
+}

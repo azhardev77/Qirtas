@@ -1,0 +1,116 @@
+{
+  "meta": {
+    "id": "qirtas-tahajjud-planner",
+    "title": "Qirtas Tahajjud Planner",
+    "subtitle": "Separate Dedicated Night-Prayer & Du'a Companion",
+    "edition": "Undated • 30-Night Clickable Edition",
+    "authorCredit": "Written by @Propheticechoes",
+    "notice": "Free hai, sadaqah jariyah ki niyyat se. Share karein, lekin apne naam se na bechein.",
+    "outputFilename": "Qirtas_Tahajjud_Planner.pdf",
+    "coverFilename": "tahajjud-cover.png"
+  },
+  "reviewNote": "All religious citations, Arabic du'as, and rakat narration notes marked verified: false MUST be reviewed by @Propheticechoes before public distribution.",
+  "sunnatTareeqaSteps": [
+    {
+      "phase": "Before Sleep",
+      "title": "Sleep with Sincere Niyyah",
+      "detail": "Set an intention to wake up for quiet prayer before sleep, keep phone away from bed, and plan a gentle alarm.",
+      "verified": true
+    },
+    {
+      "phase": "Before Sleep",
+      "title": "Early Rest Window",
+      "detail": "Protect rest after Isha so waking before Fajr stays sustainable and calm.",
+      "verified": true
+    },
+    {
+      "phase": "Waking Up",
+      "title": "Calm Awakening & Remembrance",
+      "detail": "Sit up gently, wipe sleep from the eyes, and pause in gratitude. [Verified awakening dhikr pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "phase": "Preparation",
+      "title": "Unhurried Wudu & Miswak",
+      "detail": "Refresh with calm wudu, quiet surroundings, and clean prayer space.",
+      "verified": true
+    },
+    {
+      "phase": "Prayer Structure",
+      "title": "Rakat Structure Slots (Flexible)",
+      "detail": "Plan manageable units (e.g., 2+2... + Witr slot). [Verified narration notes & preferred phrasing pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "phase": "Khushu & Du'a",
+      "title": "Long Sujood, Calm Recitation & Private Du'a",
+      "detail": "Prioritize unhurried presence over speed. End with quiet heartfelt du'a and istighfar before Fajr.",
+      "verified": true
+    }
+  ],
+  "makhsoosDuas": [
+    {
+      "title": "Opening Night Prayer Du'a (Slot 1)",
+      "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+      "transliteration": "[Transliteration pending review by @Propheticechoes]",
+      "translation": "[Verified translation pending review by @Propheticechoes]",
+      "reference": "[Primary source pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "title": "Waking Up Remembrance (Slot 2)",
+      "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+      "transliteration": "[Transliteration pending review by @Propheticechoes]",
+      "translation": "[Verified translation pending review by @Propheticechoes]",
+      "reference": "[Primary source pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "title": "Seeking Forgiveness in the Late Night (Slot 3)",
+      "arabic": "[Verified Arabic/text pending review by @Propheticechoes]",
+      "transliteration": "[Transliteration pending review by @Propheticechoes]",
+      "translation": "[Verified translation pending review by @Propheticechoes]",
+      "reference": "[Primary source pending review by @Propheticechoes]",
+      "verified": false
+    },
+    {
+      "title": "Personal Heartfelt Du'a Space (Slot 4)",
+      "arabic": "[Write your own du'as in any language]",
+      "transliteration": "",
+      "translation": "Speak plainly from the heart — for guidance, forgiveness, family, health, and the Ummah.",
+      "reference": "Personal journal slot",
+      "verified": true
+    }
+  ],
+  "reflectionPrompts": [
+    {
+      "night": 1,
+      "prompt": "What brought me awake tonight, and what do I need most from Allah?"
+    },
+    {
+      "night": 2,
+      "prompt": "Write one burden you are placing entirely in Allah's hands."
+    },
+    { "night": 3, "prompt": "Three names of people you prayed for tonight." },
+    {
+      "night": 4,
+      "prompt": "Where did I notice quiet ease or an answered prayer recently?"
+    },
+    {
+      "night": 5,
+      "prompt": "What small daytime habit helped me wake up calmly?"
+    },
+    {
+      "night": 6,
+      "prompt": "A forgiveness line for myself and someone who hurt me."
+    },
+    {
+      "night": 7,
+      "prompt": "Week reflection: keep Tahajjud light, gentle, and consistent."
+    },
+    {
+      "night": 8,
+      "prompt": "Gratitude note for a prayer answered in an unexpected way."
+    }
+  ]
+}
