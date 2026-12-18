@@ -159,6 +159,7 @@ export async function retryClaimedDelivery(
       .from('email_deliveries')
       .update({
         status: 'failed',
+        attempts: row.max_attempts,
         last_error: 'lead_not_active',
         next_retry_at: null,
       })
@@ -166,7 +167,8 @@ export async function retryClaimedDelivery(
     return { status: 'skipped', reason: 'lead_not_active' };
   }
 
-  // If a newer delivery for the same lead/template already succeeded, never expire its token or re-send an obsolete retry.
+  // If a newer delivery for the same lead/template already succeeded, move this row
+  // terminally out of 'sending' without expiring newer tokens or re-sending.
   const { data: newerDelivered, error: newerErr } = await admin
     .from('email_deliveries')
     .select('id')
@@ -198,6 +200,7 @@ export async function retryClaimedDelivery(
       .from('email_deliveries')
       .update({
         status: 'failed',
+        attempts: row.max_attempts,
         last_error: 'superseded_by_newer_delivery',
         next_retry_at: null,
       })

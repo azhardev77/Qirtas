@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLANNER_ASSET } from '@/lib/planner-files';
 
 const mockCreateAdminClient = vi.fn();
-const mockAssertR2Configured = vi.fn();
+const mockAssertStorageConfigured = vi.fn();
 const mockCreatePresignedDownloadUrl = vi.fn();
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 vi.mock('@/lib/r2', () => ({
-  assertR2Configured: mockAssertR2Configured,
+  assertStorageConfigured: mockAssertStorageConfigured,
   createPresignedDownloadUrl: mockCreatePresignedDownloadUrl,
 }));
 
@@ -38,7 +38,7 @@ describe('/api/download', () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
     vi.clearAllMocks();
-    mockAssertR2Configured.mockImplementation(() => {});
+    mockAssertStorageConfigured.mockImplementation(() => {});
     mockCreatePresignedDownloadUrl.mockResolvedValue(
       'https://r2.example.test/signed.pdf?sig=123',
     );
@@ -85,15 +85,27 @@ describe('/api/download', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('POST checks R2 config and asset allowlist BEFORE consuming token', async () => {
+  it('POST checks storage config and asset allowlist BEFORE consuming token', async () => {
     const { generateToken } = await import('@/lib/tokens');
     const rawToken = generateToken();
     const rpc = vi.fn();
 
-    mockAssertR2Configured.mockImplementationOnce(() => {
+    mockAssertStorageConfigured.mockImplementationOnce(() => {
       throw new Error('Missing required environment variable: R2_BUCKET_NAME');
     });
-    mockCreateAdminClient.mockReturnValue({ rpc });
+    mockCreateAdminClient.mockReturnValue({
+      rpc,
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: validPreviewRow(),
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    });
 
     const { POST } = await import('@/app/api/download/route');
     const r2ErrRes = await POST(

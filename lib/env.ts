@@ -7,6 +7,13 @@ const optionalUrl = z.url().optional();
 
 export const serverEnvSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  ALLOW_LOCAL_DRIVERS: z.enum(['true', 'false']).optional(),
+  STORAGE_DRIVER: z.enum(['local', 'r2']).optional(),
+  LOCAL_STORAGE_DIR: optionalNonEmpty,
+  EMAIL_DRIVER: z.enum(['local', 'resend']).optional(),
+  RATE_LIMIT_DRIVER: z.enum(['memory', 'upstash']).optional(),
+  TURNSTILE_MODE: z.enum(['bypass', 'verify']).optional(),
+  META_TRACKING_MODE: z.enum(['off', 'live']).optional(),
   RESEND_API_KEY: optionalNonEmpty,
   RESEND_FROM_EMAIL: optionalNonEmpty,
   RESEND_WEBHOOK_SECRET: optionalNonEmpty,

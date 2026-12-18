@@ -4,7 +4,7 @@ import {
   PRESIGNED_URL_TTL_SECONDS,
   getPlannerAsset,
 } from '@/lib/planner-files';
-import { assertR2Configured, createPresignedDownloadUrl } from '@/lib/r2';
+import { assertStorageConfigured, createPresignedDownloadUrl } from '@/lib/r2';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hashToken, isValidRawToken } from '@/lib/tokens';
 
@@ -120,22 +120,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // Validate R2 config BEFORE consuming a download attempt so misconfiguration never burns tokens.
-  try {
-    assertR2Configured();
-  } catch {
-    return NextResponse.json(
-      { error: 'download_unavailable' },
-      { status: 503, headers: NO_STORE_HEADERS },
-    );
-  }
-
   const tokenHash = hashToken(parsed.data.token);
 
   try {
     const admin = createAdminClient();
 
-    // Validate the token's asset_key against the allowlist before atomic consumption.
+    // Validate token metadata, asset allowlist, and active storage driver BEFORE consuming.
     const { data: preview, error: previewErr } = await admin
       .from('download_tokens')
       .select('asset_key, download_count, max_downloads, expires_at')
@@ -173,6 +163,8 @@ export async function POST(request: Request) {
         { status: 503, headers: NO_STORE_HEADERS },
       );
     }
+
+    assertStorageConfigured(preview.asset_key);
 
     const { data: rows, error } = await admin.rpc('consume_download_token', {
       p_token_hash: tokenHash,

@@ -13,6 +13,11 @@
 /playwright-report
 /test-results
 /blob-report
+/.playwright-artifacts/
+
+# local-first dev artifacts
+/.local-storage/
+/.local-mail/
 
 # next.js
 /.next/
@@ -33,6 +38,8 @@ yarn-error.log*
 
 # env files
 .env*
+.env.local
+.env.*.local
 !.env.example
 
 # supabase local temp

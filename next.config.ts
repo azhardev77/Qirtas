@@ -19,6 +19,13 @@ const nextConfig: NextConfig = {
         source: '/api/download',
         headers: TOKEN_SECURITY_HEADERS,
       },
+      {
+        source: '/api/download/file',
+        headers: [
+          ...TOKEN_SECURITY_HEADERS,
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+        ],
+      },
     ];
   },
 };

@@ -275,6 +275,7 @@ describe('/api/cron/retry-deliveries', () => {
       deliveryUpdates.find((u) => u.id === 'del-superseded')?.payload,
     ).toMatchObject({
       status: 'failed',
+      attempts: 5,
       last_error: 'superseded_by_newer_delivery',
       next_retry_at: null,
     });
@@ -282,6 +283,7 @@ describe('/api/cron/retry-deliveries', () => {
       deliveryUpdates.find((u) => u.id === 'del-suppressed')?.payload,
     ).toMatchObject({
       status: 'failed',
+      attempts: 5,
       last_error: 'lead_not_active',
       next_retry_at: null,
     });

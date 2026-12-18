@@ -21,10 +21,13 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 function stubRequiredEnv() {
-  vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'http://localhost:3000');
+  vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'http://127.0.0.1:3000');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:54321');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
+  vi.stubEnv('ALLOW_LOCAL_DRIVERS', 'true');
+  vi.stubEnv('RATE_LIMIT_DRIVER', 'memory');
+  vi.stubEnv('VERCEL', '');
 }
 
 function makeFakeAdmin(options: {

@@ -47,8 +47,13 @@ describe('lib/tokens and production fail-closed guards', () => {
     expect(buildDownloadPageUrl(t1)).toBe(`https://qirtas.test/d/${t1}`);
   });
 
-  it('fails closed in production when Upstash, Turnstile, or Resend vars are unset', async () => {
+  it('fails closed in production when drivers are live/unset or local mode lacks triple-lock', async () => {
     vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('ALLOW_LOCAL_DRIVERS', 'false');
+    vi.stubEnv('RATE_LIMIT_DRIVER', 'upstash');
+    vi.stubEnv('TURNSTILE_MODE', 'verify');
+    vi.stubEnv('EMAIL_DRIVER', 'resend');
+
     const { limitSubscribe } = await import('@/lib/rate-limit');
     const { verifyTurnstileToken } = await import('@/lib/turnstile');
     const { sendPlannerLinkEmail } = await import('@/lib/email');
@@ -66,5 +71,13 @@ describe('lib/tokens and production fail-closed guards', () => {
         idempotencyKey: 'k1',
       }),
     ).rejects.toThrow(/RESEND_API_KEY/);
+
+    vi.resetModules();
+    vi.stubEnv('ALLOW_LOCAL_DRIVERS', 'false');
+    vi.stubEnv('RATE_LIMIT_DRIVER', 'memory');
+    const blockedRl = await import('@/lib/rate-limit');
+    await expect(
+      blockedRl.limitSubscribe('1.2.3.4', 'a@example.com'),
+    ).rejects.toThrow(/Local driver blocked/);
   });
 });

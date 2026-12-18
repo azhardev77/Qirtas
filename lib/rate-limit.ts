@@ -1,7 +1,8 @@
 import 'server-only';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
-import { serverEnv } from '@/lib/env';
+import { requireEnv, serverEnv } from '@/lib/env';
+import { assertLocalDriverAllowed } from '@/lib/local-mode';
 
 type WindowUnit = 's' | 'm' | 'h' | 'd';
 export type RateLimitWindow = `${number} ${WindowUnit}`;
@@ -53,40 +54,37 @@ const inMemoryWindows = new Map<string, number[]>();
 let devWarningLogged = false;
 
 function getUpstashLimiter(config: RateLimitConfig): Ratelimit | null {
-  const url = serverEnv.UPSTASH_REDIS_REST_URL;
-  const token = serverEnv.UPSTASH_REDIS_REST_TOKEN;
+  const driver = serverEnv.RATE_LIMIT_DRIVER;
 
-  if (!url && !token) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error(
-        'Rate limiter misconfigured: UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required in production.',
-      );
-    }
+  if (driver === 'memory') {
+    assertLocalDriverAllowed('rate-limit:memory');
     if (!devWarningLogged) {
       devWarningLogged = true;
       console.warn(
-        '[rate-limit] Upstash env vars unset; using in-memory sliding-window limiter for development/test only.',
+        '[rate-limit] RATE_LIMIT_DRIVER=memory active under triple-lock local mode.',
       );
     }
     return null;
   }
 
-  if (!url || !token) {
-    throw new Error(
-      'Rate limiter misconfigured: both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must be set together.',
-    );
+  if (driver === 'upstash') {
+    const url = requireEnv('UPSTASH_REDIS_REST_URL');
+    const token = requireEnv('UPSTASH_REDIS_REST_TOKEN');
+    let limiter = upstashLimiters.get(config.name);
+    if (!limiter) {
+      limiter = new Ratelimit({
+        redis: new Redis({ url, token }),
+        limiter: Ratelimit.slidingWindow(config.limit, config.windowText),
+        prefix: `qirtas:${config.name}`,
+      });
+      upstashLimiters.set(config.name, limiter);
+    }
+    return limiter;
   }
 
-  let limiter = upstashLimiters.get(config.name);
-  if (!limiter) {
-    limiter = new Ratelimit({
-      redis: new Redis({ url, token }),
-      limiter: Ratelimit.slidingWindow(config.limit, config.windowText),
-      prefix: `qirtas:${config.name}`,
-    });
-    upstashLimiters.set(config.name, limiter);
-  }
-  return limiter;
+  throw new Error(
+    `Rate limiter misconfigured: RATE_LIMIT_DRIVER must be "memory" or "upstash" (got "${driver ?? ''}").`,
+  );
 }
 
 function checkInMemory(
