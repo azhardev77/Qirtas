@@ -27,6 +27,8 @@ const feedbackSchema = z.object({
   turnstileToken: z.string().optional(),
 });
 
+const SPAM_PATTERN = /(https?:\/\/|www\.|<[^>]+>|[<>])/i;
+
 export async function POST(request: Request) {
   let rawBody: unknown;
   try {
@@ -42,6 +44,20 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'invalid_input' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (
+    SPAM_PATTERN.test(parsed.data.name) ||
+    SPAM_PATTERN.test(parsed.data.message)
+  ) {
+    return NextResponse.json(
+      {
+        error: 'plain_text_only',
+        message:
+          'Please keep your message in plain text without links (http/www) or HTML tags.',
+      },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }

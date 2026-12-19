@@ -60,6 +60,11 @@ export function ContactFormClient() {
           setErrorMsg(
             'Bahut jaldi messages bheje gaye. Thodi der baad dobara koshish karein.',
           );
+        } else if (data.error === 'plain_text_only') {
+          setErrorMsg(
+            data.message ??
+              'Please keep your message in plain text without links or HTML tags.',
+          );
         } else if (data.error === 'invalid_input') {
           setErrorMsg('Please check your email format and message length.');
         } else {

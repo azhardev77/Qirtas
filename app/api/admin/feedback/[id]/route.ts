@@ -86,3 +86,58 @@ export async function PATCH(
     { headers: NO_STORE_HEADERS },
   );
 }
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const origin = assertSameOrigin(request);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.error },
+      { status: origin.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const auth = await requireAdminAal2();
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.error },
+      { status: auth.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return NextResponse.json(
+      { error: 'invalid_id' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from('feedback_messages')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json(
+      { error: 'db_error' },
+      { status: 500, headers: NO_STORE_HEADERS },
+    );
+  }
+  if (!data) {
+    return NextResponse.json(
+      { error: 'not_found' },
+      { status: 404, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  return NextResponse.json(
+    { ok: true, deletedId: data.id },
+    { headers: NO_STORE_HEADERS },
+  );
+}

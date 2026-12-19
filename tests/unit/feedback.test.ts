@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockInsert = vi.fn();
 const mockUpdateMaybeSingle = vi.fn();
+const mockDeleteMaybeSingle = vi.fn();
 const mockLimitFeedback = vi.fn();
 const mockVerifyTurnstile = vi.fn();
 const mockRequireAdminAal2 = vi.fn();
@@ -48,6 +49,13 @@ vi.mock('@/lib/supabase/admin', () => ({
             }),
           }),
         }),
+        delete: () => ({
+          eq: () => ({
+            select: () => ({
+              maybeSingle: mockDeleteMaybeSingle,
+            }),
+          }),
+        }),
       };
     },
   }),
@@ -72,6 +80,10 @@ describe('feedback API routes', () => {
         status: 'read',
         updated_at: '2026-12-19T12:00:00Z',
       },
+      error: null,
+    });
+    mockDeleteMaybeSingle.mockResolvedValue({
+      data: { id: '11111111-1111-4111-8111-111111111111' },
       error: null,
     });
   });
@@ -247,5 +259,99 @@ describe('feedback API routes', () => {
     };
     expect(json.ok).toBe(true);
     expect(json.message?.status).toBe('read');
+  });
+
+  it('POST /api/feedback rejects URL/HTML spam (400 plain_text_only) while allowing optional email', async () => {
+    const { POST } = await import('@/app/api/feedback/route');
+
+    const urlSpam = await POST(
+      new Request('https://qirtas.example/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Reader',
+          email: 'reader@example.com',
+          topic: 'feedback',
+          message: 'Visit https://spam.example now',
+        }),
+      }),
+    );
+    expect(urlSpam.status).toBe(400);
+    expect(await urlSpam.json()).toEqual(
+      expect.objectContaining({ error: 'plain_text_only' }),
+    );
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    const htmlSpam = await POST(
+      new Request('https://qirtas.example/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: '<script>alert(1)</script>',
+          topic: 'feedback',
+          message: 'Legit plain text body',
+        }),
+      }),
+    );
+    expect(htmlSpam.status).toBe(400);
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    const wwwSpam = await POST(
+      new Request('https://qirtas.example/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Reader',
+          topic: 'feedback',
+          message: 'Check www.spam.example for deals',
+        }),
+      }),
+    );
+    expect(wwwSpam.status).toBe(400);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it('DELETE /api/admin/feedback/[id] enforces origin/auth and deletes row (200)', async () => {
+    const { DELETE } = await import('@/app/api/admin/feedback/[id]/route');
+    const id = '11111111-1111-4111-8111-111111111111';
+
+    const badOrigin = await DELETE(
+      new Request(`https://qirtas.example/api/admin/feedback/${id}`, {
+        method: 'DELETE',
+        headers: { origin: 'https://evil.example' },
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+    expect(badOrigin.status).toBe(403);
+    expect(mockRequireAdminAal2).not.toHaveBeenCalled();
+
+    mockRequireAdminAal2.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      error: 'unauthorized',
+    });
+    const unauth = await DELETE(
+      new Request(`https://qirtas.example/api/admin/feedback/${id}`, {
+        method: 'DELETE',
+        headers: { origin: 'https://qirtas.example' },
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+    expect(unauth.status).toBe(401);
+
+    mockRequireAdminAal2.mockResolvedValueOnce({
+      ok: true,
+      userId: 'admin-1',
+      email: 'admin@example.test',
+    });
+    const okRes = await DELETE(
+      new Request(`https://qirtas.example/api/admin/feedback/${id}`, {
+        method: 'DELETE',
+        headers: { origin: 'https://qirtas.example' },
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ ok: true, deletedId: id });
   });
 });

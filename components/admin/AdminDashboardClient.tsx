@@ -77,6 +77,9 @@ export function AdminDashboardClient({
   const [feedbackFilter, setFeedbackFilter] = useState<
     'new' | 'read' | 'archived' | 'all'
   >('new');
+  const [confirmDeleteFeedbackId, setConfirmDeleteFeedbackId] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -283,6 +286,25 @@ export function AdminDashboardClient({
       return;
     }
     setNotice(`Feedback marked as ${status}.`);
+    await loadData();
+  }
+
+  async function handleDeleteFeedback(feedbackId: string) {
+    setError('');
+    setNotice('');
+    const res = await fetch(`/api/admin/feedback/${feedbackId}`, {
+      method: 'DELETE',
+    });
+    if (res.status === 401 || res.status === 403) {
+      router.replace('/admin/login');
+      return;
+    }
+    if (!res.ok) {
+      setError('Failed to delete feedback.');
+      return;
+    }
+    setConfirmDeleteFeedbackId(null);
+    setNotice('Feedback permanently deleted.');
     await loadData();
   }
 
@@ -823,6 +845,32 @@ export function AdminDashboardClient({
                           Reopen
                         </button>
                       ) : null}
+                      {confirmDeleteFeedbackId === item.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFeedback(item.id)}
+                            className="rounded-full bg-amberBright px-3 py-1 text-xs font-semibold text-amberInk"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteFeedbackId(null)}
+                            className="rounded-full border border-white/15 px-3 py-1 text-xs text-muted hover:text-ink"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteFeedbackId(item.id)}
+                          className="rounded-full border border-amberBright/40 px-3 py-1 text-xs text-amberBright hover:bg-amberBright/15"
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-ink/90">

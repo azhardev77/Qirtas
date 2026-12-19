@@ -218,6 +218,8 @@ export function AdminLoginClient() {
           <form onSubmit={handleVerifyTotp} className="mt-6 space-y-4">
             {step === 'enroll' && qrCode ? (
               <div className="glass-card flex flex-col items-center gap-3 rounded-[20px] p-4">
+                {/* Inline data-URL QR code generated dynamically by Supabase MFA cannot use next/image optimization */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={qrCode}
                   alt="TOTP Authenticator QR code"
