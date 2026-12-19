@@ -159,12 +159,28 @@ export function QirtasDashboard() {
                         Free PDF Library
                       </Link>
                       <Link
-                        href="/posts?category=tahajjud_planner"
+                        href="/ramadan"
                         role="menuitem"
                         onClick={() => setMenuOpen(false)}
                         className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
                       >
-                        Tahajjud Planner
+                        Ramadan Tracker
+                      </Link>
+                      <Link
+                        href="/journal"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Shukr &amp; Tawbah Journal
+                      </Link>
+                      <Link
+                        href="/tahajjud"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Tahajjud Hub
                       </Link>
                       <button
                         type="button"
@@ -220,18 +236,17 @@ export function QirtasDashboard() {
               >
                 Start now
               </Link>
-              <button
-                type="button"
-                onClick={() => navigateTo('rhythm')}
+              <Link
+                href="/ramadan"
                 className="glass-pill inline-flex min-h-[48px] items-center justify-center rounded-full px-5 text-sm font-medium text-ink transition-colors hover:border-amberBright/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
               >
                 Open tracker
-              </button>
+              </Link>
               <Link
-                href="/posts?category=tahajjud_planner"
+                href="/tahajjud"
                 className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/15 px-5 text-sm font-medium text-muted transition-colors hover:border-amberBright/60 hover:text-ink"
               >
-                Tahajjud Planner →
+                Tahajjud Hub →
               </Link>
             </div>
           </header>

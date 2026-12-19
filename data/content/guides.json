@@ -1,0 +1,85 @@
+{
+  "rescue": {
+    "title": "Ramadan Rescue Page",
+    "subtitle": "Jab din plan se nahi chalta — calm 5-minute reset without guilt.",
+    "reviewNote": "Practical reset steps for overwhelmed days — no unverified religious rulings.",
+    "verified": true,
+    "steps": [
+      {
+        "id": "breathe",
+        "label": "Pause guilt and take one slow breath — restart from the very next moment.",
+        "verified": true
+      },
+      {
+        "id": "next-prayer",
+        "label": "Protect the next Fard prayer calmly on time (make fresh unhurried wudu).",
+        "verified": true
+      },
+      {
+        "id": "one-page",
+        "label": "Read 1 single page of Qur'an — or listen to 5 quiet minutes of recitation.",
+        "verified": true
+      },
+      {
+        "id": "two-min-dhikr",
+        "label": "Sit for 2 minutes of quiet istighfar and simple gratitude (Alhamdulillah).",
+        "verified": true
+      },
+      {
+        "id": "simplify",
+        "label": "Hydrate at Iftar, choose an earlier bedtime, and pick just 1 small goal for tomorrow.",
+        "verified": true
+      }
+    ]
+  },
+  "sisters": {
+    "title": "Behnon ke liye Page",
+    "subtitle": "Respectful worship alternatives for days you cannot fast or pray.",
+    "reviewNote": "Personal reflection ideas only — confirm specific fiqh questions with a trusted local scholar.",
+    "verified": false,
+    "alternatives": [
+      {
+        "id": "dhikr",
+        "title": "Quiet Dhikr & Istighfar",
+        "detail": "Keep remembrance gentle throughout the day — in the morning, evening, and before sleep.",
+        "verified": true
+      },
+      {
+        "id": "listen-quran",
+        "title": "Listening to Qur'an Recitation",
+        "detail": "Sit quietly and listen with reflection or read verified translations.",
+        "verified": true
+      },
+      {
+        "id": "dua-window",
+        "title": "Dedicated Du'a Window",
+        "detail": "Keep your usual prayer time as a private moment of heartfelt conversation with Allah.",
+        "verified": true
+      },
+      {
+        "id": "service",
+        "title": "Care, Khidmat & Sadaqah",
+        "detail": "Log preparing Iftar, comforting family, or discreet acts of giving.",
+        "verified": true
+      },
+      {
+        "id": "reading",
+        "title": "Seerah & Beneficial Reading",
+        "detail": "Reflect on verified lectures, Seerah notes, or lessons from the Prophets.",
+        "verified": true
+      },
+      {
+        "id": "rest",
+        "title": "Rest Without Guilt",
+        "detail": "Honor your health and note missed fast days calmly to make up when ready.",
+        "verified": true
+      }
+    ]
+  },
+  "tawbahPrompts": [
+    "One habit I want to leave behind gently starting today:",
+    "A moment where I want to ask Allah for forgiveness and softness:",
+    "One relationship or apology I should mend with humility:",
+    "A sincere du'a for steadiness after Ramadan ends:"
+  ]
+}
