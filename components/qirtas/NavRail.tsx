@@ -6,7 +6,7 @@ import { BookIcon, ChartIcon, GridIcon, HomeIcon, MailIcon } from './icons';
 type NavRailProps = {
   activeSection: string;
   onNavigate: (sectionId: string) => void;
-  onOpenResend: () => void;
+  onOpenResend?: () => void;
 };
 
 export function NavRail({
@@ -70,14 +70,16 @@ export function NavRail({
         >
           <span className="text-[11px] font-bold">T</span>
         </Link>
-        <button
-          type="button"
-          aria-label="Resend download link"
-          onClick={onOpenResend}
-          className="flex h-12 w-12 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
-        >
-          <MailIcon className="h-5 w-5" />
-        </button>
+        {onOpenResend ? (
+          <button
+            type="button"
+            aria-label="Resend download link"
+            onClick={onOpenResend}
+            className="flex h-12 w-12 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amberBright"
+          >
+            <MailIcon className="h-5 w-5" />
+          </button>
+        ) : null}
       </nav>
 
       {/* Mobile bottom floating pill nav (5 clean routes) */}

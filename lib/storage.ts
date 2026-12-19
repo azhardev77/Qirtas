@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
   readSync,
   rmSync,
   statSync,
@@ -22,25 +23,55 @@ import { isValidIsoDate } from '@/lib/dates';
 import { requireEnv, serverEnv } from '@/lib/env';
 import { assertLocalDriverAllowed } from '@/lib/local-mode';
 import { getLocalStorageRoot, getR2Config } from '@/lib/r2';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+export const DEFAULT_SUPABASE_STORAGE_BUCKET = 'qirtas-posts';
+
+export const POST_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/plain',
+  'text/markdown',
+  'text/csv',
+] as const;
 
 export const POST_STORAGE_KEY_RE =
-  /^posts\/[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[a-z0-9._-]+\.(pdf|png|jpg|jpeg|webp)$/;
+  /^posts\/[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[a-z0-9._-]+\.(pdf|png|jpg|jpeg|webp|txt|md|csv)$/;
 
 const SIGNATURE_DOMAIN = 'qirtas-post-file-v1';
+
+export type AllowedPostExt =
+  'pdf' | 'png' | 'jpg' | 'jpeg' | 'webp' | 'txt' | 'md' | 'csv';
 
 export type SavePostFileInput = {
   postDate: string;
   fileBytes: Uint8Array;
-  ext: 'pdf' | 'png' | 'jpg' | 'webp';
+  ext: AllowedPostExt;
   contentType: string;
 };
 
 export type SavePostFileResult = {
-  storageDriver: 'local' | 'r2';
+  storageDriver: 'local' | 'r2' | 'supabase';
   storageKey: string;
 };
 
+export type AdminUploadTargetResult = {
+  storageDriver: 'supabase';
+  storageKey: string;
+  signedUrl: string;
+  token: string;
+  bucket: string;
+};
+
 export type PostUrlDisposition = 'inline' | 'attachment';
+
+export function getSupabaseStorageBucket(): string {
+  return (
+    serverEnv.SUPABASE_STORAGE_BUCKET?.trim() || DEFAULT_SUPABASE_STORAGE_BUCKET
+  );
+}
 
 export function isValidPostStorageKey(storageKey: string): boolean {
   if (!storageKey || storageKey.includes('..') || storageKey.includes('\\')) {
@@ -84,6 +115,68 @@ function signPayload(
     .digest('base64url');
 }
 
+export async function createAdminUploadTarget(input: {
+  postDate: string;
+  ext: AllowedPostExt;
+}): Promise<AdminUploadTargetResult> {
+  if (!isValidIsoDate(input.postDate)) {
+    throw new Error(`Invalid postDate for storage path: ${input.postDate}`);
+  }
+  if (serverEnv.STORAGE_DRIVER !== 'supabase') {
+    throw new Error(
+      `Direct signed upload targets require STORAGE_DRIVER=supabase (got "${serverEnv.STORAGE_DRIVER ?? ''}").`,
+    );
+  }
+  const [y, m, d] = input.postDate.split('-');
+  const storageKey = `posts/${y}/${m}/${d}/${randomUUID()}.${input.ext}`;
+  const bucket = getSupabaseStorageBucket();
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(bucket)
+    .createSignedUploadUrl(storageKey, { upsert: false });
+
+  if (error || !data) {
+    throw new Error(
+      `Failed to create signed upload URL: ${error?.message ?? 'missing response'}`,
+    );
+  }
+
+  return {
+    storageDriver: 'supabase',
+    storageKey: data.path,
+    signedUrl: data.signedUrl,
+    token: data.token,
+    bucket,
+  };
+}
+
+export async function downloadPostObjectBytes(
+  storageKey: string,
+): Promise<Uint8Array | null> {
+  if (!isValidPostStorageKey(storageKey)) return null;
+  const driver = serverEnv.STORAGE_DRIVER;
+
+  if (driver === 'supabase') {
+    const bucket = getSupabaseStorageBucket();
+    const admin = createAdminClient();
+    const { data, error } = await admin.storage
+      .from(bucket)
+      .download(storageKey, {}, { cache: 'no-store' });
+    if (error || !data) return null;
+    const buf = await data.arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  if (driver === 'local') {
+    assertLocalDriverAllowed('storage:local');
+    const fullPath = resolveSafeLocalPostPath(storageKey);
+    if (!fullPath || !existsSync(fullPath)) return null;
+    return new Uint8Array(readFileSync(fullPath));
+  }
+
+  return null;
+}
+
 export async function savePostFile({
   postDate,
   fileBytes,
@@ -108,6 +201,21 @@ export async function savePostFile({
     return { storageDriver: 'local', storageKey };
   }
 
+  if (driver === 'supabase') {
+    const bucket = getSupabaseStorageBucket();
+    const admin = createAdminClient();
+    const { error } = await admin.storage
+      .from(bucket)
+      .upload(storageKey, Buffer.from(fileBytes), {
+        contentType,
+        upsert: false,
+      });
+    if (error) {
+      throw new Error(`Supabase Storage upload failed: ${error.message}`);
+    }
+    return { storageDriver: 'supabase', storageKey };
+  }
+
   if (driver === 'r2') {
     const { client, bucket } = getR2Client();
     await client.send(
@@ -122,7 +230,7 @@ export async function savePostFile({
   }
 
   throw new Error(
-    `Storage misconfigured: STORAGE_DRIVER must be "local" or "r2" (got "${driver ?? ''}").`,
+    `Storage misconfigured: STORAGE_DRIVER must be "local", "supabase", or "r2" (got "${driver ?? ''}").`,
   );
 }
 
@@ -139,6 +247,13 @@ export async function deletePostFile(storageKey: string): Promise<void> {
     return;
   }
 
+  if (driver === 'supabase') {
+    const bucket = getSupabaseStorageBucket();
+    const admin = createAdminClient();
+    await admin.storage.from(bucket).remove([storageKey]);
+    return;
+  }
+
   if (driver === 'r2') {
     const { client, bucket } = getR2Client();
     await client.send(
@@ -151,9 +266,13 @@ export async function deletePostFile(storageKey: string): Promise<void> {
 }
 
 export function getPostContentType(storageKey: string): string {
-  if (storageKey.endsWith('.pdf')) return 'application/pdf';
-  if (storageKey.endsWith('.png')) return 'image/png';
-  if (storageKey.endsWith('.webp')) return 'image/webp';
+  const lower = storageKey.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.txt')) return 'text/plain; charset=utf-8';
+  if (lower.endsWith('.md')) return 'text/markdown; charset=utf-8';
+  if (lower.endsWith('.csv')) return 'text/csv; charset=utf-8';
   return 'image/jpeg';
 }
 
@@ -166,7 +285,7 @@ export async function createPostSignedUrl(
     throw new Error('Invalid post storage key.');
   }
 
-  const safeFilename = filename.replace(/["\r\n/\\]/g, '_') || 'qirtas.pdf';
+  const safeFilename = filename.replace(/["\r\n/\\]/g, '_') || 'qirtas-file';
   const ttlSeconds = Math.min(Math.max(options.ttlSeconds ?? 300, 60), 900);
   const disp: PostUrlDisposition = options.inline ? 'inline' : 'attachment';
 
@@ -185,6 +304,24 @@ export async function createPostSignedUrl(
     return `/api/posts/file?${params.toString()}`;
   }
 
+  if (driver === 'supabase') {
+    const bucket = getSupabaseStorageBucket();
+    const admin = createAdminClient();
+    const { data, error } = await admin.storage
+      .from(bucket)
+      .createSignedUrl(
+        storageKey,
+        ttlSeconds,
+        options.inline ? undefined : { download: safeFilename },
+      );
+    if (error || !data?.signedUrl) {
+      throw new Error(
+        `Supabase signed URL failed: ${error?.message ?? 'missing URL'}`,
+      );
+    }
+    return data.signedUrl;
+  }
+
   if (driver === 'r2') {
     const { client, bucket } = getR2Client();
     const command = new GetObjectCommand({
@@ -197,7 +334,7 @@ export async function createPostSignedUrl(
   }
 
   throw new Error(
-    `Storage misconfigured: STORAGE_DRIVER must be "local" or "r2" (got "${driver ?? ''}").`,
+    `Storage misconfigured: STORAGE_DRIVER must be "local", "supabase", or "r2" (got "${driver ?? ''}").`,
   );
 }
 
@@ -227,7 +364,7 @@ export function verifyPostFileSignature(
     return { ok: false, status: 403 };
   }
 
-  const safeFilename = filename.replace(/["\r\n/\\]/g, '_') || 'qirtas.pdf';
+  const safeFilename = filename.replace(/["\r\n/\\]/g, '_') || 'qirtas-file';
   const expected = signPayload(key, disp, exp, safeFilename);
   const actualBuf = Buffer.from(sig, 'utf8');
   const expectedBuf = Buffer.from(expected, 'utf8');

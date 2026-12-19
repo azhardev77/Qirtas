@@ -135,15 +135,22 @@
     // The maximum file size allowed (e.g. "5MB", "500KB").
     "file_size_limit": "50MiB",
 
-    // Uncomment to configure local storage buckets
-    // "buckets": {
-    //   "images": {
-    //     "public": false,
-    //     "file_size_limit": "50MiB",
-    //     "allowed_mime_types": ["image/png", "image/jpeg"],
-    //     "objects_path": "./images"
-    //   }
-    // },
+    // Configure local storage bucket for Qirtas multi-format posts
+    "buckets": {
+      "qirtas-posts": {
+        "public": false,
+        "file_size_limit": "35MiB",
+        "allowed_mime_types": [
+          "application/pdf",
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "text/plain",
+          "text/markdown",
+          "text/csv",
+        ],
+      },
+    },
 
     // Allow connections via S3 compatible clients
     "s3_protocol": {

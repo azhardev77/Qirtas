@@ -31,12 +31,27 @@ export type ResendWebhookHeaders = {
   signature: string;
 };
 
+export class EmailDisabledError extends Error {
+  constructor() {
+    super('Email delivery is disabled (EMAIL_DRIVER=off).');
+    this.name = 'EmailDisabledError';
+  }
+}
+
+export function isEmailEnabled(): boolean {
+  return serverEnv.EMAIL_DRIVER !== 'off';
+}
+
 export async function sendPlannerLinkEmail({
   to,
   downloadUrl,
   idempotencyKey,
 }: SendPlannerLinkInput): Promise<SendPlannerLinkResult> {
   const driver = serverEnv.EMAIL_DRIVER;
+
+  if (driver === 'off') {
+    throw new EmailDisabledError();
+  }
 
   if (driver === 'local') {
     assertLocalDriverAllowed('email:local');
@@ -115,7 +130,7 @@ export async function sendPlannerLinkEmail({
   }
 
   throw new Error(
-    `Email sender misconfigured: EMAIL_DRIVER must be "local" or "resend" (got "${driver ?? ''}").`,
+    `Email sender misconfigured: EMAIL_DRIVER must be "local", "resend", or "off" (got "${driver ?? ''}").`,
   );
 }
 

@@ -46,8 +46,10 @@ export type DailyReminderProp = {
 
 export function QirtasDashboard({
   dailyReminder,
+  emailEnabled = true,
 }: {
   dailyReminder?: DailyReminderProp;
+  emailEnabled?: boolean;
 }) {
   const [progress, setProgress] = useState<QirtasProgress>(() =>
     createDefaultProgress(),
@@ -83,7 +85,7 @@ export function QirtasDashboard({
       <NavRail
         activeSection={activeSection}
         onNavigate={navigateTo}
-        onOpenResend={() => setResendOpen(true)}
+        onOpenResend={emailEnabled ? () => setResendOpen(true) : undefined}
       />
 
       <main className="glass-shell w-full min-w-0 flex-1 rounded-[28px] p-4 sm:p-6 lg:p-7">
@@ -201,17 +203,19 @@ export function QirtasDashboard({
                       >
                         Tahajjud Hub
                       </Link>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setResendOpen(true);
-                        }}
-                        className="rounded-xl px-3 py-2 text-left text-ink hover:bg-white/10"
-                      >
-                        Resend Link
-                      </button>
+                      {emailEnabled ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setResendOpen(true);
+                          }}
+                          className="rounded-xl px-3 py-2 text-left text-ink hover:bg-white/10"
+                        >
+                          Resend Link
+                        </button>
+                      ) : null}
                       <Link
                         href="/contact"
                         role="menuitem"
@@ -294,7 +298,7 @@ export function QirtasDashboard({
                 onModules={() => navigateTo('modules')}
               />
             </div>
-            <SubscribeForm />
+            {emailEnabled ? <SubscribeForm /> : null}
             <button
               type="button"
               onClick={() => navigateTo('modules')}
@@ -419,13 +423,15 @@ export function QirtasDashboard({
               >
                 Contact
               </Link>
-              <button
-                type="button"
-                onClick={() => setResendOpen(true)}
-                className="text-muted underline-offset-4 hover:text-ink hover:underline"
-              >
-                Resend Link
-              </button>
+              {emailEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setResendOpen(true)}
+                  className="text-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  Resend Link
+                </button>
+              ) : null}
               <Link
                 href="/privacy"
                 className="text-muted underline-offset-4 hover:text-ink hover:underline"
@@ -443,7 +449,9 @@ export function QirtasDashboard({
         </footer>
       </main>
 
-      <ResendDrawer open={resendOpen} onClose={() => setResendOpen(false)} />
+      {emailEnabled ? (
+        <ResendDrawer open={resendOpen} onClose={() => setResendOpen(false)} />
+      ) : null}
       <GoalLogModal
         open={goalModalOpen}
         progress={progress}

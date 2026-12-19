@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -127,5 +128,61 @@ describe('lib/env and lib/env.public', () => {
     ];
 
     expect(scriptKeys).toEqual(schemaKeys);
+  });
+
+  it('supports check-prod-env.ts --free-launch with STORAGE_DRIVER=supabase and EMAIL_DRIVER=off', () => {
+    const scriptPath = resolve(process.cwd(), 'scripts/check-prod-env.ts');
+    const baseFreeEnv = {
+      ...process.env,
+      NEXT_PUBLIC_SITE_URL: 'https://qirtas.vercel.app',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key',
+      SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+      LEAD_SESSION_SECRET: 'a'.repeat(64),
+      CRON_SECRET: 'b'.repeat(64),
+      STORAGE_DRIVER: 'supabase',
+      EMAIL_DRIVER: 'off',
+      ALLOW_LOCAL_DRIVERS: '',
+      RATE_LIMIT_DRIVER: '',
+      TURNSTILE_MODE: '',
+    };
+
+    const okRun = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', scriptPath, '--free-launch'],
+      { env: baseFreeEnv, encoding: 'utf8' },
+    );
+    expect(okRun.status).toBe(0);
+    expect(okRun.stdout).toContain('Free-launch environment check passed');
+
+    const badLocalRun = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', scriptPath, '--free-launch'],
+      {
+        env: { ...baseFreeEnv, ALLOW_LOCAL_DRIVERS: 'true' },
+        encoding: 'utf8',
+      },
+    );
+    expect(badLocalRun.status).toBe(1);
+
+    const badStorageRun = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', scriptPath, '--free-launch'],
+      {
+        env: { ...baseFreeEnv, STORAGE_DRIVER: 'local' },
+        encoding: 'utf8',
+      },
+    );
+    expect(badStorageRun.status).toBe(1);
+
+    const missingSecretRun = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', scriptPath, '--free-launch'],
+      {
+        env: { ...baseFreeEnv, LEAD_SESSION_SECRET: '' },
+        encoding: 'utf8',
+      },
+    );
+    expect(missingSecretRun.status).toBe(1);
   });
 });

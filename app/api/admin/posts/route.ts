@@ -14,7 +14,11 @@ import {
   sanitizeOriginalFilename,
   slugifyTitle,
 } from '@/lib/file-validation';
-import { deletePostFile, savePostFile } from '@/lib/storage';
+import {
+  deletePostFile,
+  savePostFile,
+  type SavePostFileResult,
+} from '@/lib/storage';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const NO_STORE_HEADERS = {
@@ -160,12 +164,8 @@ export async function POST(request: Request) {
   const baseSlug = slugifyTitle(parsed.data.title);
   const slug = `${baseSlug}-${parsed.data.postDate.replaceAll('-', '')}-${randomBytes(3).toString('hex')}`;
 
-  let savedPdf: { storageDriver: 'local' | 'r2'; storageKey: string } | null =
-    null;
-  let savedCover: {
-    storageDriver: 'local' | 'r2';
-    storageKey: string;
-  } | null = null;
+  let savedPdf: SavePostFileResult | null = null;
+  let savedCover: SavePostFileResult | null = null;
 
   try {
     savedPdf = await savePostFile({

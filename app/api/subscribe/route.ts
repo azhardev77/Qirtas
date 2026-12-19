@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { serverEnv } from '@/lib/env';
 import { issueInitialPlannerDelivery } from '@/lib/email/deliver';
 import { extractClientIp, limitSubscribe } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -19,6 +20,13 @@ const GENERIC_SUCCESS = {
 };
 
 export async function POST(request: Request) {
+  if (serverEnv.EMAIL_DRIVER === 'off') {
+    return NextResponse.json(
+      { error: 'email_disabled' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
