@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminAal2 } from '@/lib/admin-auth';
@@ -6,7 +6,9 @@ import { getTodayIST, isValidIsoDate } from '@/lib/dates';
 import {
   MAX_COVER_IMAGE_BYTES,
   POST_CATEGORIES,
+  checkAllowedExtension,
   detectImageType,
+  isPdfMagicBytes,
   sanitizeOriginalFilename,
   slugifyTitle,
   validatePostFile,
@@ -14,7 +16,7 @@ import {
 import { assertSameOrigin } from '@/lib/origin';
 import {
   deletePostFile,
-  downloadPostObjectBytes,
+  inspectPostObjectStream,
   isValidPostStorageKey,
 } from '@/lib/storage';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -41,6 +43,14 @@ const finalizeSchema = z.object({
     }),
   status: z.enum(['draft', 'published']).default('draft'),
 });
+
+function extensionsMatch(keyExt: string, expectedExt: string): boolean {
+  if (keyExt === expectedExt) return true;
+  return (
+    (keyExt === 'jpg' && expectedExt === 'jpeg') ||
+    (keyExt === 'jpeg' && expectedExt === 'jpg')
+  );
+}
 
 export async function POST(request: Request) {
   const origin = assertSameOrigin(request);
@@ -77,14 +87,24 @@ export async function POST(request: Request) {
     );
   }
 
-  const { storageKey, coverStorageKey } = parsed.data;
-  if (!isValidPostStorageKey(storageKey)) {
+  const { storageKey, coverStorageKey, postDate } = parsed.data;
+  const [year, month, day] = postDate.split('-');
+  const expectedPrefix = `posts/${year}/${month}/${day}/`;
+
+  if (
+    !isValidPostStorageKey(storageKey) ||
+    !storageKey.startsWith(expectedPrefix)
+  ) {
     return NextResponse.json(
       { error: 'invalid_storage_key' },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }
-  if (coverStorageKey && !isValidPostStorageKey(coverStorageKey)) {
+  if (
+    coverStorageKey &&
+    (!isValidPostStorageKey(coverStorageKey) ||
+      !coverStorageKey.startsWith(expectedPrefix))
+  ) {
     return NextResponse.json(
       { error: 'invalid_cover_storage_key' },
       { status: 400, headers: NO_STORE_HEADERS },
@@ -96,47 +116,121 @@ export async function POST(request: Request) {
     if (coverStorageKey) await deletePostFile(coverStorageKey).catch(() => {});
   };
 
-  try {
-    const fileBytes = await downloadPostObjectBytes(storageKey);
-    if (!fileBytes) {
+  // Validate expected extension before contacting Supabase Storage
+  const extCheck = checkAllowedExtension(parsed.data.originalFilename);
+  const keyExt = storageKey
+    .slice(storageKey.lastIndexOf('.') + 1)
+    .toLowerCase();
+  if (!extCheck.ok || !extensionsMatch(keyExt, extCheck.ext)) {
+    await cleanup();
+    return NextResponse.json(
+      {
+        error: extCheck.ok ? 'extension_mismatch' : extCheck.error,
+        details: extCheck.ok
+          ? 'Storage key extension does not match filename extension.'
+          : extCheck.message,
+      },
+      {
+        status: extCheck.ok ? 400 : extCheck.status,
+        headers: NO_STORE_HEADERS,
+      },
+    );
+  }
+
+  if (coverStorageKey) {
+    const coverExt = coverStorageKey
+      .slice(coverStorageKey.lastIndexOf('.') + 1)
+      .toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'webp'].includes(coverExt)) {
+      await cleanup();
       return NextResponse.json(
-        {
-          error: 'object_missing',
-          details: 'Uploaded file not found in storage.',
-        },
+        { error: 'invalid_cover_ext' },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
+  }
+
+  try {
+    const isTextOrCsv =
+      extCheck.contentFormat === 'text' || extCheck.contentFormat === 'csv';
+    const inspected = await inspectPostObjectStream(storageKey, {
+      maxBytes: extCheck.maxBytes,
+      collectFullBytes: isTextOrCsv,
+      countPdfPages: extCheck.contentFormat === 'pdf',
+    });
+
+    if (!inspected.ok) {
+      if (inspected.reason !== 'missing') await cleanup();
+      const status = inspected.reason === 'too_large' ? 413 : 400;
+      const details =
+        inspected.reason === 'too_large'
+          ? `Uploaded file exceeds the ${Math.round(extCheck.maxBytes / (1024 * 1024))} MB limit.`
+          : inspected.reason === 'missing'
+            ? 'Uploaded file not found in storage.'
+            : 'Could not read uploaded file from storage.';
+      return NextResponse.json(
+        { error: inspected.reason, details },
+        { status, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (inspected.sizeBytes === 0) {
+      await cleanup();
+      return NextResponse.json(
+        { error: 'empty_file', details: 'The uploaded file is empty.' },
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
 
-    const validated = validatePostFile(parsed.data.originalFilename, fileBytes);
-    const keyExt = storageKey
-      .slice(storageKey.lastIndexOf('.') + 1)
-      .toLowerCase();
-    const imgAliasesMatch =
-      (keyExt === 'jpg' && validated.ok && validated.ext === 'jpeg') ||
-      (keyExt === 'jpeg' && validated.ok && validated.ext === 'jpg');
-    if (!validated.ok || (validated.ext !== keyExt && !imgAliasesMatch)) {
-      await cleanup();
-      return NextResponse.json(
-        {
-          error: validated.ok ? 'extension_mismatch' : validated.error,
-          details: validated.ok
-            ? 'Uploaded file extension does not match verified content.'
-            : validated.message,
-        },
-        {
-          status: validated.ok ? 400 : validated.status,
-          headers: NO_STORE_HEADERS,
-        },
+    // Stream-verified validation (constant ~64 KB RAM for PDFs & images; full UTF-8/CSV parse for <=2 MB text/csv)
+    let pageCount: number | null = inspected.pdfPageCount;
+    if (extCheck.contentFormat === 'pdf') {
+      if (!isPdfMagicBytes(inspected.headBytes)) {
+        await cleanup();
+        return NextResponse.json(
+          {
+            error: 'invalid_pdf_magic',
+            details: 'File content is not a valid PDF (%PDF- header missing).',
+          },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
+    } else if (extCheck.contentFormat === 'image') {
+      const detected = detectImageType(inspected.headBytes);
+      if (!detected || !extensionsMatch(keyExt, detected.ext)) {
+        await cleanup();
+        return NextResponse.json(
+          {
+            error: 'invalid_image_magic',
+            details:
+              'File content does not match a valid PNG, JPEG, or WebP image.',
+          },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
+    } else {
+      const validated = validatePostFile(
+        parsed.data.originalFilename,
+        inspected.fullBytes ?? new Uint8Array(0),
       );
+      if (!validated.ok) {
+        await cleanup();
+        return NextResponse.json(
+          { error: validated.error, details: validated.message },
+          { status: validated.status, headers: NO_STORE_HEADERS },
+        );
+      }
+      pageCount = validated.pageCount;
     }
 
     if (coverStorageKey) {
-      const coverBytes = await downloadPostObjectBytes(coverStorageKey);
+      const coverInspected = await inspectPostObjectStream(coverStorageKey, {
+        maxBytes: MAX_COVER_IMAGE_BYTES,
+      });
       if (
-        !coverBytes ||
-        coverBytes.byteLength > MAX_COVER_IMAGE_BYTES ||
-        !detectImageType(coverBytes)
+        !coverInspected.ok ||
+        coverInspected.sizeBytes === 0 ||
+        !detectImageType(coverInspected.headBytes)
       ) {
         await cleanup();
         return NextResponse.json(
@@ -150,12 +244,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const sha256Hex = createHash('sha256').update(fileBytes).digest('hex');
     const originalFilename = sanitizeOriginalFilename(
       parsed.data.originalFilename,
     );
     const baseSlug = slugifyTitle(parsed.data.title);
-    const slug = `${baseSlug}-${parsed.data.postDate.replaceAll('-', '')}-${randomBytes(3).toString('hex')}`;
+    const slug = `${baseSlug}-${postDate.replaceAll('-', '')}-${randomBytes(3).toString('hex')}`;
 
     const admin = createAdminClient();
     const { data: created, error: insertErr } = await admin
@@ -165,15 +258,15 @@ export async function POST(request: Request) {
         title: parsed.data.title,
         description: parsed.data.description,
         category: parsed.data.category,
-        content_format: validated.contentFormat,
-        post_date: parsed.data.postDate,
+        content_format: extCheck.contentFormat,
+        post_date: postDate,
         storage_driver: 'supabase',
         storage_key: storageKey,
         cover_storage_key: coverStorageKey ?? null,
         original_filename: originalFilename,
-        file_size_bytes: fileBytes.byteLength,
-        page_count: validated.pageCount,
-        sha256_hex: sha256Hex,
+        file_size_bytes: inspected.sizeBytes,
+        page_count: pageCount,
+        sha256_hex: inspected.sha256Hex,
         author_credit: '@Propheticechoes',
         status: parsed.data.status,
         uploaded_by: auth.userId,

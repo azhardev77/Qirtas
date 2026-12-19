@@ -1,11 +1,16 @@
 import 'server-only';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import {
   closeSync,
+  createReadStream,
   existsSync,
   mkdirSync,
   openSync,
-  readFileSync,
   readSync,
   rmSync,
   statSync,
@@ -150,31 +155,152 @@ export async function createAdminUploadTarget(input: {
   };
 }
 
-export async function downloadPostObjectBytes(
+const HEAD_CAPTURE_BYTES = 65_536; // 64 KiB
+const PDF_PAGE_RE = /\/Type\s*\/Page\b(?!s)/g;
+
+export type StreamInspectResult =
+  | {
+      ok: true;
+      sizeBytes: number;
+      sha256Hex: string;
+      headBytes: Uint8Array;
+      fullBytes: Uint8Array | null;
+      pdfPageCount: number | null;
+    }
+  | { ok: false; reason: 'missing' | 'too_large' | 'read_error' };
+
+export async function inspectPostObjectStream(
   storageKey: string,
-): Promise<Uint8Array | null> {
-  if (!isValidPostStorageKey(storageKey)) return null;
+  options: {
+    maxBytes: number;
+    collectFullBytes?: boolean;
+    countPdfPages?: boolean;
+  },
+): Promise<StreamInspectResult> {
+  if (!isValidPostStorageKey(storageKey))
+    return { ok: false, reason: 'missing' };
+
   const driver = serverEnv.STORAGE_DRIVER;
+  const maxBytes = options.maxBytes;
+  const collectFullBytes = Boolean(options.collectFullBytes);
+  const shouldCountPages = Boolean(options.countPdfPages);
+
+  const hash = createHash('sha256');
+  let totalBytes = 0;
+  let headFilled = 0;
+  const headBuf = Buffer.allocUnsafe(HEAD_CAPTURE_BYTES);
+  const fullChunks: Buffer[] = [];
+  let pageCount = 0;
+  let pageOverlap = '';
+
+  const processChunk = (chunk: Buffer): boolean => {
+    totalBytes += chunk.byteLength;
+    if (totalBytes > maxBytes) {
+      return false;
+    }
+    hash.update(chunk);
+
+    if (headFilled < HEAD_CAPTURE_BYTES) {
+      const remaining = HEAD_CAPTURE_BYTES - headFilled;
+      const toCopy = Math.min(remaining, chunk.byteLength);
+      chunk.copy(headBuf, headFilled, 0, toCopy);
+      headFilled += toCopy;
+    }
+
+    if (collectFullBytes) {
+      fullChunks.push(chunk);
+    }
+
+    if (shouldCountPages) {
+      const combined = pageOverlap + chunk.toString('latin1');
+      const matches = combined.match(PDF_PAGE_RE);
+      if (matches) pageCount += matches.length;
+      pageOverlap = combined.slice(Math.max(0, combined.length - 64));
+    }
+
+    return true;
+  };
 
   if (driver === 'supabase') {
     const bucket = getSupabaseStorageBucket();
     const admin = createAdminClient();
     const { data, error } = await admin.storage
       .from(bucket)
-      .download(storageKey, {}, { cache: 'no-store' });
-    if (error || !data) return null;
-    const buf = await data.arrayBuffer();
-    return new Uint8Array(buf);
-  }
+      .createSignedUrl(storageKey, 120);
+    if (error || !data?.signedUrl) {
+      return { ok: false, reason: 'missing' };
+    }
 
-  if (driver === 'local') {
+    let response: Response;
+    try {
+      response = await fetch(data.signedUrl, { cache: 'no-store' });
+    } catch {
+      return { ok: false, reason: 'read_error' };
+    }
+    if (response.status === 404) return { ok: false, reason: 'missing' };
+    if (!response.ok || !response.body) {
+      return { ok: false, reason: 'read_error' };
+    }
+
+    const contentLengthHeader = response.headers.get('content-length');
+    if (contentLengthHeader) {
+      const declared = Number(contentLengthHeader);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        await response.body.cancel().catch(() => {});
+        return { ok: false, reason: 'too_large' };
+      }
+    }
+
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        if (!processChunk(Buffer.from(value))) {
+          await reader.cancel().catch(() => {});
+          return { ok: false, reason: 'too_large' };
+        }
+      }
+    } catch {
+      await reader.cancel().catch(() => {});
+      return { ok: false, reason: 'read_error' };
+    }
+  } else if (driver === 'local') {
     assertLocalDriverAllowed('storage:local');
     const fullPath = resolveSafeLocalPostPath(storageKey);
-    if (!fullPath || !existsSync(fullPath)) return null;
-    return new Uint8Array(readFileSync(fullPath));
+    if (!fullPath || !existsSync(fullPath)) {
+      return { ok: false, reason: 'missing' };
+    }
+    const size = statSync(fullPath).size;
+    if (size > maxBytes) return { ok: false, reason: 'too_large' };
+
+    const stream = createReadStream(fullPath);
+    try {
+      for await (const raw of stream) {
+        const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+        if (!processChunk(chunk)) {
+          stream.destroy();
+          return { ok: false, reason: 'too_large' };
+        }
+      }
+    } catch {
+      return { ok: false, reason: 'read_error' };
+    }
+  } else {
+    return { ok: false, reason: 'read_error' };
   }
 
-  return null;
+  return {
+    ok: true,
+    sizeBytes: totalBytes,
+    sha256Hex: hash.digest('hex'),
+    headBytes: new Uint8Array(headBuf.subarray(0, headFilled)),
+    fullBytes: collectFullBytes
+      ? new Uint8Array(Buffer.concat(fullChunks))
+      : null,
+    pdfPageCount: shouldCountPages && pageCount > 0 ? pageCount : null,
+  };
 }
 
 export async function savePostFile({

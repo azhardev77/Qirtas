@@ -82,7 +82,7 @@ if (freeLaunch) {
     coreRequired.push('UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN');
   } else {
     notes.push(
-      'RATE_LIMIT_DRIVER is unset — recommended: set RATE_LIMIT_DRIVER=upstash with free Upstash Redis keys.',
+      'WARNING: RATE_LIMIT_DRIVER is unset — likes, comments, and feedback will fail closed (503) in production until RATE_LIMIT_DRIVER=upstash + UPSTASH_REDIS_REST_* are configured.',
     );
   }
 
@@ -93,7 +93,7 @@ if (freeLaunch) {
     coreRequired.push('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY');
   } else {
     notes.push(
-      'TURNSTILE_MODE is unset — optional: set TURNSTILE_MODE=verify with free Cloudflare Turnstile keys for spam protection.',
+      'WARNING: TURNSTILE_MODE is unset — comments and feedback will fail closed (503) in production until TURNSTILE_MODE=verify + Turnstile keys are configured.',
     );
   }
 

@@ -22,8 +22,8 @@ supabase link --project-ref <YOUR_PROJECT_REF>
 supabase db push
 ```
 
-5. Private Storage bucket (`qirtas-posts`, 35 MB limit, safe MIMEs) create karein:
-   - Apne machine par temporary env vars set karke run karein (ya Supabase Dashboard → Storage → New Bucket se `qirtas-posts`, Private, 35 MB limit create karein):
+5. **Zaroori — Cloud Storage Bucket Create Karein:**
+   `supabase/config.jsonc` sirf local Docker ke liye hota hai — **`supabase db push` Cloud par Storage bucket create nahi karta!** Isliye temporary cloud env vars set karke yeh script run karein (ya Supabase Dashboard → Storage → New Bucket se `qirtas-posts`, Private, 35 MB limit, allowed MIMEs manually create karein):
 
 ```bash
 node scripts/ensure-supabase-bucket.mjs
@@ -63,10 +63,10 @@ Vercel Project Settings → Environment Variables (Production):
 | `CRON_SECRET`                   | Fresh 32-byte hex                                 |
 | `ALLOW_LOCAL_DRIVERS`           | **UNSET (ya `false`) — kabhi `true` mat rakhna!** |
 
-Optional (recommended free tier):
+Free-tier live abuse protection (**comments, likes, aur feedback routes live fail-closed hote hain agar yeh unset hon**):
 
-- `RATE_LIMIT_DRIVER=upstash` + `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`
-- `TURNSTILE_MODE=verify` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`
+- `RATE_LIMIT_DRIVER=upstash` + `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (Upstash Free Redis)
+- `TURNSTILE_MODE=verify` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile Free)
 
 Deploy se pehle apni production env config check karein:
 
@@ -92,6 +92,7 @@ Free Supabase projects 7 din inactivity par pause ho sakte hain. Repo mein `.git
    - Name: `APP_HEALTH_URL`
    - Value: `https://<your-project>.vercel.app/api/health`
 3. Actions tab se ek baar manually **Run workflow** karke green verify kar lein.
+4. **Dhyan rahe:** GitHub Actions ~60 din tak koi commit na hone par scheduled workflows ko auto-disable kar sakta hai. Mahine mein ek baar Actions tab check karein, ya backup ke taur par free external cron ping (jaise `cron-job.org`) se `/api/health` ko har 3 din ping karwa dein.
 
 ## 6. Future Upgrade Path (Jab Users Ya Budget Badhe)
 
