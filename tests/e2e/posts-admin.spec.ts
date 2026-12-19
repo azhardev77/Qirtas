@@ -184,6 +184,18 @@ test('/posts/[slug] renders inline PDF canvas, supports download, like toggle, a
       '1 / 51',
     );
 
+    // Click internal PDF hyperlink ("Open Master Navigation Hub ->" on page 1 -> page 2)
+    const hubLinkBtn = page.getByRole('button', { name: 'Jump to page 2' });
+    await expect(hubLinkBtn).toBeVisible({ timeout: 10_000 });
+    await hubLinkBtn.click();
+    await expect(page.getByTestId('pdf-page-indicator')).toContainText(
+      '2 / 51',
+    );
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(page.getByTestId('pdf-page-indicator')).toContainText(
+      '1 / 51',
+    );
+
     // Download returns real PDF attachment bytes
     const downloadHref = await page
       .getByRole('link', { name: 'Download Free PDF' })

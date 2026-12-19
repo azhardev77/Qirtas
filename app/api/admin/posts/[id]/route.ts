@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminAal2 } from '@/lib/admin-auth';
 import { isValidIsoDate } from '@/lib/dates';
+import { assertSameOrigin } from '@/lib/origin';
 import { POST_CATEGORIES, POST_STATUSES } from '@/lib/file-validation';
 import { deletePostFile } from '@/lib/storage';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -36,6 +37,14 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const origin = assertSameOrigin(request);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.error },
+      { status: origin.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const auth = await requireAdminAal2();
   if (!auth.ok) {
     return NextResponse.json(
@@ -118,9 +127,17 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const origin = assertSameOrigin(request);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.error },
+      { status: origin.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const auth = await requireAdminAal2();
   if (!auth.ok) {
     return NextResponse.json(

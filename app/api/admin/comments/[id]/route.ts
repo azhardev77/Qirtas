@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminAal2 } from '@/lib/admin-auth';
+import { assertSameOrigin } from '@/lib/origin';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const NO_STORE_HEADERS = {
@@ -17,6 +18,14 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const origin = assertSameOrigin(request);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.error },
+      { status: origin.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const auth = await requireAdminAal2();
   if (!auth.ok) {
     return NextResponse.json(

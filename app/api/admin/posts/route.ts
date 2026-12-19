@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminAal2 } from '@/lib/admin-auth';
 import { getTodayIST, isValidIsoDate } from '@/lib/dates';
+import { assertSameOrigin } from '@/lib/origin';
 import {
   MAX_COVER_IMAGE_BYTES,
   MAX_POST_PDF_BYTES,
@@ -69,6 +70,14 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const origin = assertSameOrigin(request);
+  if (!origin.ok) {
+    return NextResponse.json(
+      { error: origin.error },
+      { status: origin.status, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const auth = await requireAdminAal2();
   if (!auth.ok) {
     return NextResponse.json(

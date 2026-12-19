@@ -31,7 +31,7 @@ type PdfDocHandle = {
 type PdfViewport = {
   width: number;
   height: number;
-  convertToViewportRectangle: (rect: number[]) => number[];
+  convertToViewportPoint: (x: number, y: number) => number[];
 };
 
 type PdfRenderTask = {
@@ -231,8 +231,13 @@ export function InlinePdfViewer({
             if (ann.subtype !== 'Link' || !ann.rect || ann.rect.length !== 4) {
               continue;
             }
-            const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(
-              ann.rect,
+            const [x1, y1] = viewport.convertToViewportPoint(
+              ann.rect[0],
+              ann.rect[1],
+            );
+            const [x2, y2] = viewport.convertToViewportPoint(
+              ann.rect[2],
+              ann.rect[3],
             );
             const left = Math.min(x1, x2);
             const top = Math.min(y1, y2);
