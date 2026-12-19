@@ -6,13 +6,11 @@ import { getTodayIST, isValidIsoDate } from '@/lib/dates';
 import { assertSameOrigin } from '@/lib/origin';
 import {
   MAX_COVER_IMAGE_BYTES,
-  MAX_POST_PDF_BYTES,
   POST_CATEGORIES,
-  countPdfPages,
   detectImageType,
-  isPdfMagicBytes,
   sanitizeOriginalFilename,
   slugifyTitle,
+  validatePostFile,
 } from '@/lib/file-validation';
 import {
   deletePostFile,
@@ -54,7 +52,7 @@ export async function GET() {
   const { data, error } = await admin
     .from('planner_posts')
     .select(
-      'id, slug, title, description, category, post_date, storage_driver, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, status, likes_count, comments_count, published_at, created_at, updated_at',
+      'id, slug, title, description, category, content_format, post_date, storage_driver, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, status, likes_count, comments_count, published_at, created_at, updated_at',
     )
     .order('post_date', { ascending: false })
     .order('created_at', { ascending: false })
@@ -115,26 +113,21 @@ export async function POST(request: Request) {
     );
   }
 
-  const pdfFile = formData.get('pdf');
-  if (!(pdfFile instanceof File) || pdfFile.size === 0) {
+  // Accept "file" (multi-format) or legacy "pdf" field name
+  const uploadedEntry = formData.get('file') ?? formData.get('pdf');
+  if (!(uploadedEntry instanceof File) || uploadedEntry.size === 0) {
     return NextResponse.json(
-      { error: 'pdf_required' },
+      { error: 'file_required', details: 'Please select a file to upload.' },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  if (pdfFile.size > MAX_POST_PDF_BYTES) {
+  const fileBytes = new Uint8Array(await uploadedEntry.arrayBuffer());
+  const validated = validatePostFile(uploadedEntry.name, fileBytes);
+  if (!validated.ok) {
     return NextResponse.json(
-      { error: 'pdf_too_large' },
-      { status: 413, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  const pdfBytes = new Uint8Array(await pdfFile.arrayBuffer());
-  if (!isPdfMagicBytes(pdfBytes)) {
-    return NextResponse.json(
-      { error: 'invalid_pdf_magic' },
-      { status: 400, headers: NO_STORE_HEADERS },
+      { error: validated.error, details: validated.message },
+      { status: validated.status, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -144,7 +137,10 @@ export async function POST(request: Request) {
   if (coverEntry instanceof File && coverEntry.size > 0) {
     if (coverEntry.size > MAX_COVER_IMAGE_BYTES) {
       return NextResponse.json(
-        { error: 'cover_too_large' },
+        {
+          error: 'cover_too_large',
+          details: 'Cover image must be 3 MB or smaller.',
+        },
         { status: 413, headers: NO_STORE_HEADERS },
       );
     }
@@ -152,27 +148,29 @@ export async function POST(request: Request) {
     coverMeta = detectImageType(coverBytes);
     if (!coverMeta) {
       return NextResponse.json(
-        { error: 'invalid_cover_magic' },
+        {
+          error: 'invalid_cover_magic',
+          details: 'Cover thumbnail must be a valid PNG, JPEG, or WebP image.',
+        },
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
   }
 
-  const sha256Hex = createHash('sha256').update(pdfBytes).digest('hex');
-  const pageCount = countPdfPages(pdfBytes);
-  const originalFilename = sanitizeOriginalFilename(pdfFile.name);
+  const sha256Hex = createHash('sha256').update(fileBytes).digest('hex');
+  const originalFilename = sanitizeOriginalFilename(uploadedEntry.name);
   const baseSlug = slugifyTitle(parsed.data.title);
   const slug = `${baseSlug}-${parsed.data.postDate.replaceAll('-', '')}-${randomBytes(3).toString('hex')}`;
 
-  let savedPdf: SavePostFileResult | null = null;
+  let savedFile: SavePostFileResult | null = null;
   let savedCover: SavePostFileResult | null = null;
 
   try {
-    savedPdf = await savePostFile({
+    savedFile = await savePostFile({
       postDate: parsed.data.postDate,
-      fileBytes: pdfBytes,
-      ext: 'pdf',
-      contentType: 'application/pdf',
+      fileBytes,
+      ext: validated.ext,
+      contentType: validated.contentType,
     });
 
     if (coverBytes && coverMeta) {
@@ -192,13 +190,14 @@ export async function POST(request: Request) {
         title: parsed.data.title,
         description: parsed.data.description,
         category: parsed.data.category,
+        content_format: validated.contentFormat,
         post_date: parsed.data.postDate,
-        storage_driver: savedPdf.storageDriver,
-        storage_key: savedPdf.storageKey,
+        storage_driver: savedFile.storageDriver,
+        storage_key: savedFile.storageKey,
         cover_storage_key: savedCover?.storageKey ?? null,
         original_filename: originalFilename,
-        file_size_bytes: pdfBytes.byteLength,
-        page_count: pageCount,
+        file_size_bytes: fileBytes.byteLength,
+        page_count: validated.pageCount,
         sha256_hex: sha256Hex,
         author_credit: '@Propheticechoes',
         status: parsed.data.status,
@@ -207,12 +206,12 @@ export async function POST(request: Request) {
           parsed.data.status === 'published' ? new Date().toISOString() : null,
       })
       .select(
-        'id, slug, title, description, category, post_date, storage_driver, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, status, likes_count, comments_count, published_at, created_at',
+        'id, slug, title, description, category, content_format, post_date, storage_driver, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, status, likes_count, comments_count, published_at, created_at',
       )
       .single();
 
     if (insertErr || !created) {
-      if (savedPdf) await deletePostFile(savedPdf.storageKey);
+      if (savedFile) await deletePostFile(savedFile.storageKey);
       if (savedCover) await deletePostFile(savedCover.storageKey);
       return NextResponse.json(
         { error: 'db_insert_failed' },
@@ -225,7 +224,7 @@ export async function POST(request: Request) {
       { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch {
-    if (savedPdf) await deletePostFile(savedPdf.storageKey).catch(() => {});
+    if (savedFile) await deletePostFile(savedFile.storageKey).catch(() => {});
     if (savedCover) await deletePostFile(savedCover.storageKey).catch(() => {});
     return NextResponse.json(
       { error: 'upload_failed' },

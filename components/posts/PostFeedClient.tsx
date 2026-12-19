@@ -7,9 +7,11 @@ import { GeometricStarIcon } from '@/components/qirtas/icons';
 import { formatPostDate } from '@/lib/dates';
 import {
   AUTHOR_CREDIT_DISPLAY,
+  CONTENT_FORMAT_LABELS,
   POST_CATEGORIES,
   POST_CATEGORY_LABELS,
   SADAQAH_JARIYAH_NOTICE,
+  type ContentFormat,
   type PostCategory,
 } from '@/lib/file-validation';
 
@@ -19,6 +21,7 @@ export type PublicPostItem = {
   title: string;
   description: string;
   category: PostCategory;
+  contentFormat: ContentFormat;
   postDate: string;
   originalFilename: string;
   fileSizeBytes: number;
@@ -255,7 +258,8 @@ export function PostFeedClient({
                       />
                     ) : (
                       <div className="flex h-44 items-center justify-center p-4 text-center text-xs text-muted sm:h-full">
-                        Clickable PDF
+                        {CONTENT_FORMAT_LABELS[post.contentFormat] ?? 'PDF'}{' '}
+                        File
                       </div>
                     )}
                   </Link>
@@ -265,6 +269,9 @@ export function PostFeedClient({
                       <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5 font-medium text-ink">
                           {POST_CATEGORY_LABELS[post.category]}
+                        </span>
+                        <span className="rounded-full border border-amberBright/45 bg-amberBright/15 px-2.5 py-0.5 font-semibold uppercase text-gold">
+                          {CONTENT_FORMAT_LABELS[post.contentFormat] ?? 'PDF'}
                         </span>
                         <span className="tabular-nums text-muted">
                           {formatPostDate(post.postDate)}
@@ -296,14 +303,22 @@ export function PostFeedClient({
                         href={`/posts/${post.slug}`}
                         className="inline-flex min-h-[44px] items-center rounded-full bg-amberBright px-5 text-xs font-semibold text-amberInk hover:bg-amberGlow"
                       >
-                        Open PDF
+                        Open{' '}
+                        {post.contentFormat === 'csv'
+                          ? 'Table'
+                          : post.contentFormat === 'text'
+                            ? 'Note'
+                            : post.contentFormat === 'image'
+                              ? 'Image'
+                              : 'PDF'}
                       </Link>
                       <a
                         href={post.downloadUrl}
                         download={post.originalFilename}
                         className="inline-flex min-h-[44px] items-center rounded-full border border-white/20 px-4 text-xs font-medium text-ink hover:border-amberBright/60"
                       >
-                        Download Free PDF
+                        Download Free{' '}
+                        {CONTENT_FORMAT_LABELS[post.contentFormat] ?? 'PDF'}
                       </a>
                     </div>
 

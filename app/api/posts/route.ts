@@ -46,7 +46,7 @@ export async function GET(request: Request) {
     let query = admin
       .from('planner_posts')
       .select(
-        'id, slug, title, description, category, post_date, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, likes_count, comments_count, published_at',
+        'id, slug, title, description, category, content_format, post_date, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, likes_count, comments_count, published_at',
         { count: 'exact' },
       )
       .eq('status', 'published')
@@ -102,6 +102,7 @@ export async function GET(request: Request) {
           title: row.title,
           description: row.description,
           category: row.category,
+          contentFormat: row.content_format,
           postDate: row.post_date,
           originalFilename: row.original_filename,
           fileSizeBytes: row.file_size_bytes,

@@ -25,7 +25,7 @@ export async function GET(
     const { data: post, error } = await admin
       .from('planner_posts')
       .select(
-        'id, slug, title, description, category, post_date, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, likes_count, comments_count, published_at',
+        'id, slug, title, description, category, content_format, post_date, storage_key, cover_storage_key, original_filename, file_size_bytes, page_count, author_credit, likes_count, comments_count, published_at',
       )
       .eq('slug', slug)
       .eq('status', 'published')
@@ -98,6 +98,7 @@ export async function GET(
           title: post.title,
           description: post.description,
           category: post.category,
+          contentFormat: post.content_format,
           postDate: post.post_date,
           originalFilename: post.original_filename,
           fileSizeBytes: post.file_size_bytes,

@@ -1,13 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
 import { GeometricStarIcon } from '@/components/qirtas/icons';
+import { parseCsv } from '@/lib/csv.mjs';
 import { formatPostDate } from '@/lib/dates';
 import {
   AUTHOR_CREDIT_DISPLAY,
+  CONTENT_FORMAT_LABELS,
   POST_CATEGORY_LABELS,
   SADAQAH_JARIYAH_NOTICE,
+  type ContentFormat,
   type PostCategory,
 } from '@/lib/file-validation';
 import { InlinePdfViewer } from './InlinePdfViewer';
@@ -18,6 +27,7 @@ type PostDetail = {
   title: string;
   description: string;
   category: PostCategory;
+  contentFormat: ContentFormat;
   postDate: string;
   originalFilename: string;
   fileSizeBytes: number;
@@ -38,6 +48,247 @@ type ApprovedComment = {
   createdAt: string;
 };
 
+function InlineImageViewer({
+  inlineUrl,
+  alt,
+}: {
+  inlineUrl: string;
+  alt: string;
+}) {
+  const [zoomed, setZoomed] = useState(false);
+  return (
+    <div className="glass-card overflow-hidden rounded-[22px] p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">Image Viewer</span>
+        <button
+          type="button"
+          onClick={() => setZoomed((v) => !v)}
+          className="min-h-[38px] rounded-full border border-white/20 bg-black/30 px-4 text-xs font-medium text-ink hover:border-amberBright/60"
+        >
+          {zoomed ? 'Fit Width' : 'Zoom 150%'}
+        </button>
+      </div>
+      <div className="overflow-auto rounded-xl bg-black/35 p-2 text-center">
+        {/* Dynamic signed URL from local/Supabase storage */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={inlineUrl}
+          alt={alt}
+          className={`mx-auto rounded-lg transition-transform ${
+            zoomed ? 'w-[150%] max-w-none' : 'max-h-[75vh] w-auto max-w-full'
+          }`}
+        />
+      </div>
+    </div>
+  );
+}
+
+function InlineTextViewer({
+  inlineUrl,
+  isMarkdown,
+}: {
+  inlineUrl: string;
+  isMarkdown: boolean;
+}) {
+  const [content, setContent] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch(inlineUrl, { cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) throw new Error('failed');
+        return res.text();
+      })
+      .then((text) => {
+        if (active) setContent(text);
+      })
+      .catch(() => {
+        if (active) setErr('Could not load text content inline.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [inlineUrl]);
+
+  if (err) {
+    return (
+      <div className="glass-card rounded-[22px] p-6 text-sm text-amberBright">
+        {err}
+      </div>
+    );
+  }
+  if (content === null) {
+    return (
+      <div className="glass-card rounded-[22px] p-6 text-sm text-muted">
+        Loading note...
+      </div>
+    );
+  }
+
+  // Strictly plain escaped React nodes — ZERO dangerouslySetInnerHTML / raw HTML
+  const lines = content.split(/\r?\n/);
+  return (
+    <div
+      data-testid="inline-text-viewer"
+      className="glass-card rounded-[22px] p-5 sm:p-6"
+    >
+      {isMarkdown ? (
+        <div className="space-y-2.5 text-sm leading-relaxed text-ink/95">
+          {lines.map((line, i) => {
+            const trimmed = line.trim();
+            if (!trimmed) return <div key={i} className="h-2" />;
+            if (trimmed.startsWith('### ')) {
+              return (
+                <h4
+                  key={i}
+                  className="pt-2 font-display text-xl font-semibold text-ink"
+                >
+                  {trimmed.slice(4)}
+                </h4>
+              );
+            }
+            if (trimmed.startsWith('## ')) {
+              return (
+                <h3
+                  key={i}
+                  className="pt-2 font-display text-2xl font-semibold text-ink"
+                >
+                  {trimmed.slice(3)}
+                </h3>
+              );
+            }
+            if (trimmed.startsWith('# ')) {
+              return (
+                <h2
+                  key={i}
+                  className="pt-1 font-display text-3xl font-semibold text-ink"
+                >
+                  {trimmed.slice(2)}
+                </h2>
+              );
+            }
+            if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+              return (
+                <p key={i} className="pl-4">
+                  • {trimmed.slice(2)}
+                </p>
+              );
+            }
+            return <p key={i}>{line}</p>;
+          })}
+        </div>
+      ) : (
+        <pre className="whitespace-pre-wrap break-words font-body text-sm leading-relaxed text-ink/95">
+          {content}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function InlineCsvViewer({ inlineUrl }: { inlineUrl: string }) {
+  const [parsed, setParsed] = useState<{
+    headers: string[];
+    records: Array<Record<string, string>>;
+  } | null>(null);
+  const [query, setQuery] = useState('');
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch(inlineUrl, { cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) throw new Error('failed');
+        return res.text();
+      })
+      .then((text) => {
+        if (active) setParsed(parseCsv(text));
+      })
+      .catch(() => {
+        if (active) setErr('Could not parse this CSV table inline.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [inlineUrl]);
+
+  const filtered = useMemo(() => {
+    if (!parsed) return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return parsed.records;
+    return parsed.records.filter((row) =>
+      Object.values(row).some((v) => v.toLowerCase().includes(q)),
+    );
+  }, [parsed, query]);
+
+  if (err) {
+    return (
+      <div className="glass-card rounded-[22px] p-6 text-sm text-amberBright">
+        {err}
+      </div>
+    );
+  }
+  if (!parsed) {
+    return (
+      <div className="glass-card rounded-[22px] p-6 text-sm text-muted">
+        Loading table...
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="inline-csv-viewer"
+      className="glass-card rounded-[22px] p-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <label htmlFor="csv-search" className="sr-only">
+            Search table rows
+          </label>
+          <input
+            id="csv-search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search rows..."
+            className="min-h-[42px] w-full min-w-[220px] rounded-full border border-white/15 bg-black/35 px-4 text-xs text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-amberBright"
+          />
+        </div>
+        <span className="text-xs tabular-nums text-muted">
+          Showing {filtered.length} of {parsed.records.length} rows
+        </span>
+      </div>
+
+      <div className="mt-4 overflow-x-auto rounded-xl border border-white/10">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead className="bg-black/40 text-gold">
+            <tr>
+              {parsed.headers.map((h) => (
+                <th key={h} className="whitespace-nowrap px-3.5 py-2.5">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((row, idx) => (
+              <tr key={idx} className="border-t border-white/10">
+                {parsed.headers.map((h) => (
+                  <td key={h} className="px-3.5 py-2.5 text-ink/90">
+                    {row[h]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function PostReaderClient({ slug }: { slug: string }) {
   const [post, setPost] = useState<PostDetail | null>(null);
   const [comments, setComments] = useState<ApprovedComment[]>([]);
@@ -56,7 +307,7 @@ export function PostReaderClient({ slug }: { slug: string }) {
     try {
       const res = await fetch(`/api/posts/${slug}`, { cache: 'no-store' });
       if (res.status === 404) {
-        setError('This planner post was not found or is not published.');
+        setError('This post was not found or is not published.');
         return;
       }
       if (!res.ok) {
@@ -144,6 +395,10 @@ export function PostReaderClient({ slug }: { slug: string }) {
     }
   }
 
+  const formatLabel = post
+    ? (CONTENT_FORMAT_LABELS[post.contentFormat] ?? 'PDF')
+    : 'PDF';
+
   return (
     <div className="min-h-screen w-full px-3 py-6 sm:px-6 lg:py-10">
       <main className="glass-shell mx-auto w-full max-w-[1100px] rounded-[28px] p-5 sm:p-8">
@@ -159,7 +414,7 @@ export function PostReaderClient({ slug }: { slug: string }) {
             href="/posts"
             className="inline-flex min-h-[42px] items-center rounded-full border border-white/15 px-4 text-xs font-medium text-ink hover:border-amberBright/60"
           >
-            ← All Free PDFs
+            ← All Free Posts
           </Link>
         </header>
 
@@ -186,6 +441,9 @@ export function PostReaderClient({ slug }: { slug: string }) {
                 <span className="rounded-full border border-white/15 bg-black/30 px-3 py-1 font-medium text-ink">
                   {POST_CATEGORY_LABELS[post.category]}
                 </span>
+                <span className="rounded-full border border-amberBright/45 bg-amberBright/15 px-3 py-1 font-semibold uppercase text-gold">
+                  {formatLabel}
+                </span>
                 <span className="tabular-nums text-muted">
                   {formatPostDate(post.postDate)}
                 </span>
@@ -207,7 +465,7 @@ export function PostReaderClient({ slug }: { slug: string }) {
                   download={post.originalFilename}
                   className="inline-flex min-h-[48px] items-center rounded-full bg-amberBright px-6 text-sm font-semibold text-amberInk hover:bg-amberGlow"
                 >
-                  Download Free PDF
+                  Download Free {formatLabel}
                 </a>
                 <button
                   type="button"
@@ -232,13 +490,29 @@ export function PostReaderClient({ slug }: { slug: string }) {
               </div>
             </section>
 
-            <section className="mt-6" aria-label="Inline PDF reader">
-              <InlinePdfViewer
-                inlineUrl={post.inlineUrl}
-                downloadUrl={post.downloadUrl}
-                filename={post.originalFilename}
-                initialPageCount={post.pageCount}
-              />
+            <section className="mt-6" aria-label="Inline post viewer">
+              {post.contentFormat === 'image' ? (
+                <InlineImageViewer
+                  inlineUrl={post.inlineUrl}
+                  alt={post.title}
+                />
+              ) : post.contentFormat === 'text' ? (
+                <InlineTextViewer
+                  inlineUrl={post.inlineUrl}
+                  isMarkdown={post.originalFilename
+                    .toLowerCase()
+                    .endsWith('.md')}
+                />
+              ) : post.contentFormat === 'csv' ? (
+                <InlineCsvViewer inlineUrl={post.inlineUrl} />
+              ) : (
+                <InlinePdfViewer
+                  inlineUrl={post.inlineUrl}
+                  downloadUrl={post.downloadUrl}
+                  filename={post.originalFilename}
+                  initialPageCount={post.pageCount}
+                />
+              )}
             </section>
 
             <p className="mt-4 rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-center text-xs text-muted">

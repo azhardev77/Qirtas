@@ -237,6 +237,7 @@ export type Database = {
           author_credit: string;
           category: string;
           comments_count: number;
+          content_format: string;
           cover_storage_key: string | null;
           created_at: string;
           description: string;
@@ -261,6 +262,7 @@ export type Database = {
           author_credit?: string;
           category: string;
           comments_count?: number;
+          content_format?: string;
           cover_storage_key?: string | null;
           created_at?: string;
           description?: string;
@@ -284,6 +286,7 @@ export type Database = {
           author_credit?: string;
           category?: string;
           comments_count?: number;
+          content_format?: string;
           cover_storage_key?: string | null;
           created_at?: string;
           description?: string;

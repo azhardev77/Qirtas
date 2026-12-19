@@ -9,9 +9,11 @@ import {
   type FeedbackTopic,
 } from '@/lib/feedback-topics';
 import {
+  CONTENT_FORMAT_LABELS,
   MAX_POST_PDF_BYTES,
   POST_CATEGORIES,
   POST_CATEGORY_LABELS,
+  type ContentFormat,
   type PostCategory,
   type PostStatus,
 } from '@/lib/file-validation';
@@ -23,6 +25,7 @@ type AdminPost = {
   title: string;
   description: string;
   category: PostCategory;
+  content_format: ContentFormat;
   post_date: string;
   original_filename: string;
   file_size_bytes: number;
@@ -56,6 +59,7 @@ type AdminFeedback = {
 type AdminDashboardClientProps = {
   adminEmail: string | null;
   defaultPostDate: string;
+  storageDriver?: 'local' | 'r2' | 'supabase';
 };
 
 function formatBytes(bytes: number): string {
@@ -66,6 +70,7 @@ function formatBytes(bytes: number): string {
 export function AdminDashboardClient({
   adminEmail,
   defaultPostDate,
+  storageDriver = 'local',
 }: AdminDashboardClientProps) {
   const router = useRouter();
   const [posts, setPosts] = useState<AdminPost[]>([]);
@@ -150,6 +155,52 @@ export function AdminDashboardClient({
     void loadData();
   }, [loadData]);
 
+  async function uploadDirectToSupabase(file: File, isCover: boolean) {
+    const targetRes = await fetch('/api/admin/posts/upload-target', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: file.name,
+        fileSizeBytes: file.size,
+        postDate,
+        isCover,
+      }),
+    });
+    const targetData = (await targetRes.json()) as {
+      ok?: boolean;
+      error?: string;
+      details?: string;
+      storageKey?: string;
+      token?: string;
+      bucket?: string;
+      contentType?: string;
+    };
+    if (
+      !targetRes.ok ||
+      !targetData.ok ||
+      !targetData.storageKey ||
+      !targetData.token ||
+      !targetData.bucket
+    ) {
+      throw new Error(
+        targetData.details ??
+          targetData.error ??
+          'Could not prepare direct upload URL.',
+      );
+    }
+
+    const supabase = createBrowserSupabaseClient();
+    const { error: uploadErr } = await supabase.storage
+      .from(targetData.bucket)
+      .uploadToSignedUrl(targetData.storageKey, targetData.token, file, {
+        contentType: targetData.contentType || file.type || undefined,
+      });
+    if (uploadErr) {
+      throw new Error(`Storage upload failed: ${uploadErr.message}`);
+    }
+    return targetData.storageKey;
+  }
+
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formEl = event.currentTarget;
@@ -157,26 +208,48 @@ export function AdminDashboardClient({
     setError('');
 
     if (!pdfFile) {
-      setError('Please choose a PDF file.');
+      setError('Please choose a file to upload.');
       return;
     }
     if (pdfFile.size > MAX_POST_PDF_BYTES) {
-      setError('PDF exceeds the 35 MB limit.');
+      setError('File exceeds the 35 MB limit.');
       return;
     }
 
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.set('title', title);
-      fd.set('description', description);
-      fd.set('category', category);
-      fd.set('postDate', postDate);
-      fd.set('status', publishNow ? 'published' : 'draft');
-      fd.set('pdf', pdfFile);
-      if (coverFile) fd.set('cover', coverFile);
+      let res: Response;
+      if (storageDriver === 'supabase') {
+        const storageKey = await uploadDirectToSupabase(pdfFile, false);
+        const coverStorageKey = coverFile
+          ? await uploadDirectToSupabase(coverFile, true)
+          : null;
+        res = await fetch('/api/admin/posts/finalize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storageKey,
+            coverStorageKey,
+            originalFilename: pdfFile.name,
+            title,
+            description,
+            category,
+            postDate,
+            status: publishNow ? 'published' : 'draft',
+          }),
+        });
+      } else {
+        const fd = new FormData();
+        fd.set('title', title);
+        fd.set('description', description);
+        fd.set('category', category);
+        fd.set('postDate', postDate);
+        fd.set('status', publishNow ? 'published' : 'draft');
+        fd.set('file', pdfFile);
+        if (coverFile) fd.set('cover', coverFile);
+        res = await fetch('/api/admin/posts', { method: 'POST', body: fd });
+      }
 
-      const res = await fetch('/api/admin/posts', { method: 'POST', body: fd });
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
@@ -193,8 +266,10 @@ export function AdminDashboardClient({
       setCoverFile(null);
       setPostDate(defaultPostDate);
       formEl.reset();
-      setNotice('PDF uploaded and saved successfully.');
+      setNotice('File uploaded and saved successfully.');
       await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
       setUploading(false);
     }
@@ -373,11 +448,15 @@ export function AdminDashboardClient({
             id="upload-pdf-heading"
             className="font-display text-2xl font-semibold text-ink"
           >
-            Upload Date-Wise PDF
+            Upload Date-Wise File
           </h2>
           <p className="mt-1 text-xs text-muted">
-            PDFs are validated by magic bytes (max 35 MB) and stored by IST date
-            (default: {defaultPostDate}).
+            Safe formats: PDF (35 MB), PNG/JPG/WebP (10 MB), TXT/MD/CSV (2 MB).
+            Stored by IST date (default: {defaultPostDate}).
+          </p>
+          <p className="mt-1 text-xs text-gold">
+            Word/Excel/PPT file ko Export → PDF (ya table ke liye CSV) karke
+            upload karein taaki formatting har phone par sahi dikhe.
           </p>
 
           <form
@@ -467,12 +546,12 @@ export function AdminDashboardClient({
                 htmlFor="post-pdf-file"
                 className="block text-xs font-medium text-muted"
               >
-                PDF file (required, max 35 MB)
+                File (PDF / Image / TXT / MD / CSV)
               </label>
               <input
                 id="post-pdf-file"
                 type="file"
-                accept="application/pdf,.pdf"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv"
                 required
                 onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
                 className="mt-1.5 block w-full text-xs text-muted file:mr-3 file:rounded-full file:border-0 file:bg-amberBright file:px-4 file:py-2 file:text-xs file:font-semibold file:text-amberInk"
@@ -578,6 +657,10 @@ export function AdminDashboardClient({
                               {post.title}
                             </p>
                             <p className="mt-0.5 text-muted">
+                              <span className="mr-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gold">
+                                {CONTENT_FORMAT_LABELS[post.content_format] ??
+                                  'PDF'}
+                              </span>
                               {post.original_filename} •{' '}
                               {formatBytes(post.file_size_bytes)}
                               {post.page_count ? ` • ${post.page_count}p` : ''}
