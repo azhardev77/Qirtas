@@ -14,10 +14,29 @@ import {
 } from '@/lib/progress-store';
 import { CompanionChrome } from './CompanionChrome';
 
+type LessonProp = {
+  day: number;
+  title: string;
+  theme: string;
+  reflectionPrompt: string;
+  actionItem: string;
+  citationNote: string;
+  verified: boolean;
+};
+
+type SunnahProp = {
+  day: number;
+  title: string;
+  note: string;
+  verified: boolean;
+};
+
 type TabKey =
   | 'salah'
   | 'quran'
   | 'hifz'
+  | 'lessons'
+  | 'sunnah'
   | 'last10'
   | 'meals'
   | 'sadaqah'
@@ -28,6 +47,8 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'salah', label: 'Prayer' },
   { key: 'quran', label: '30-Juz' },
   { key: 'hifz', label: 'Hifz' },
+  { key: 'lessons', label: '30 Lessons' },
+  { key: 'sunnah', label: '30 Sunnah' },
   { key: 'last10', label: 'Last 10' },
   { key: 'meals', label: 'Suhoor/Iftar' },
   { key: 'sadaqah', label: 'Sadaqah' },
@@ -44,7 +65,13 @@ const PRAYER_FIELDS: Array<{ key: keyof SalahChecklist; label: string }> = [
   { key: 'taraweeh', label: 'Taraweeh' },
 ];
 
-export function RamadanHubClient() {
+export function RamadanHubClient({
+  lessons,
+  sunnah,
+}: {
+  lessons: LessonProp[];
+  sunnah: SunnahProp[];
+}) {
   const [tab, setTab] = useState<TabKey>('salah');
   const [todayDate, setTodayDate] = useState('2026-12-19');
   const [state, setState] = useState<QirtasCompanionState>(() =>
@@ -366,6 +393,118 @@ export function RamadanHubClient() {
                 >
                   Add Surah
                 </button>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'lessons' ? (
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-ink">
+                30 Din ke Lessons ({state.lessonsDone.length} / 30)
+              </h2>
+              <p className="mt-1 text-xs text-muted">
+                Daily reflection &amp; action slots — religious citations are
+                marked pending review by @Propheticechoes.
+              </p>
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {lessons.map((item) => {
+                  const done = state.lessonsDone.includes(item.day);
+                  return (
+                    <div
+                      key={item.day}
+                      className={`rounded-2xl border p-3.5 ${
+                        done
+                          ? 'border-statusMint/50 bg-statusMint/10'
+                          : 'border-white/10 bg-black/25'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-gold">
+                            Day {item.day} • {item.theme}
+                          </p>
+                          <p className="mt-0.5 text-sm font-semibold text-ink">
+                            {item.title}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-pressed={done}
+                          onClick={() =>
+                            update((prev) => ({
+                              ...prev,
+                              lessonsDone: done
+                                ? prev.lessonsDone.filter((d) => d !== item.day)
+                                : [...prev.lessonsDone, item.day],
+                            }))
+                          }
+                          className={`min-h-[38px] shrink-0 rounded-full px-3 text-[11px] font-semibold ${
+                            done
+                              ? 'bg-statusMint text-amberInk'
+                              : 'border border-white/15 text-ink'
+                          }`}
+                        >
+                          {done ? 'Done ✓' : 'Mark Read'}
+                        </button>
+                      </div>
+                      <p className="mt-2 text-xs text-muted">
+                        {item.reflectionPrompt}
+                      </p>
+                      <p className="mt-1 text-xs text-ink/90">
+                        Action: {item.actionItem}
+                      </p>
+                      {!item.verified ? (
+                        <p className="mt-1.5 text-[10px] uppercase tracking-wider text-gold">
+                          {item.citationNote}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'sunnah' ? (
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-ink">
+                30 Days • 30 Sunnah Tracker ({state.sunnah30Done.length} / 30)
+              </h2>
+              <p className="mt-1 text-xs text-muted">
+                Tap each daily habit as you practice it. Narration wording
+                marked pending review by @Propheticechoes.
+              </p>
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {sunnah.map((item) => {
+                  const done = state.sunnah30Done.includes(item.day);
+                  return (
+                    <button
+                      key={item.day}
+                      type="button"
+                      aria-pressed={done}
+                      onClick={() =>
+                        update((prev) => ({
+                          ...prev,
+                          sunnah30Done: done
+                            ? prev.sunnah30Done.filter((d) => d !== item.day)
+                            : [...prev.sunnah30Done, item.day],
+                        }))
+                      }
+                      className={`flex min-h-[56px] items-start justify-between gap-2 rounded-2xl border p-3 text-left text-xs transition-colors ${
+                        done
+                          ? 'border-amberBright bg-amberBright text-amberInk'
+                          : 'border-white/15 bg-black/25 text-ink hover:border-amberBright/60'
+                      }`}
+                    >
+                      <span>
+                        <strong>{item.day}.</strong> {item.title}
+                      </span>
+                      <span aria-hidden="true" className="shrink-0">
+                        {done ? '✓' : '○'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : null}

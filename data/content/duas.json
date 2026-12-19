@@ -1,0 +1,134 @@
+[
+  {
+    "id": "morning-1",
+    "category": "morning_evening",
+    "title": "Morning Remembrance (Slot 1)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Subah ke adhkar — calm remembrance after Fajr.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["morning", "subah", "adhkar", "fajr"],
+    "verified": false
+  },
+  {
+    "id": "evening-1",
+    "category": "morning_evening",
+    "title": "Evening Remembrance (Slot 2)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Shaam ke adhkar — gratitude and protection before sunset.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["evening", "shaam", "adhkar", "maghrib"],
+    "verified": false
+  },
+  {
+    "id": "travel-1",
+    "category": "travel",
+    "title": "Leaving Home / Beginning Travel (Safar)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Du'a slot before starting a journey or stepping out for work/study.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["safar", "travel", "journey", "home"],
+    "verified": false
+  },
+  {
+    "id": "travel-2",
+    "category": "travel",
+    "title": "Returning Safely from Travel",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Gratitude du'a slot upon safe return home.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["safar", "return", "travel"],
+    "verified": false
+  },
+  {
+    "id": "food-1",
+    "category": "food",
+    "title": "Before Meal / Starting Food (Khana)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Mindful remembrance before eating Suhoor or daily meals.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["food", "khana", "meal", "suhoor"],
+    "verified": false
+  },
+  {
+    "id": "food-2",
+    "category": "food",
+    "title": "After Meal Gratitude",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Thankfulness after completing a meal.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["food", "khana", "shukr", "meal"],
+    "verified": false
+  },
+  {
+    "id": "hardship-1",
+    "category": "hardship",
+    "title": "Ease During Worry or Difficulty (Musibat)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Seeking calm relief and steady trust when overwhelmed.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["musibat", "hardship", "anxiety", "ease"],
+    "verified": false
+  },
+  {
+    "id": "hardship-2",
+    "category": "hardship",
+    "title": "Seeking Forgiveness & Relief",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Istighfar placeholder for heavy or uncertain days.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["hardship", "istighfar", "forgiveness", "calm"],
+    "verified": false
+  },
+  {
+    "id": "ramadan-1",
+    "category": "ramadan",
+    "title": "Breaking the Fast (Iftar Du'a Slot)",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Sincere du'a placeholder at sunset when breaking the fast.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["ramadan", "iftar", "fasting", "roza"],
+    "verified": false
+  },
+  {
+    "id": "ramadan-2",
+    "category": "ramadan",
+    "title": "Laylat al-Qadr Du'a Slot",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Editable slot for the last ten nights and odd nights.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["ramadan", "qadr", "last-10", "night"],
+    "verified": false
+  },
+  {
+    "id": "general-1",
+    "category": "general",
+    "title": "Guidance & Beneficial Knowledge",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Du'a slot for exams, work clarity, and sincerity.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["knowledge", "exams", "study", "work", "guidance"],
+    "verified": false
+  },
+  {
+    "id": "general-2",
+    "category": "general",
+    "title": "Steadiness Upon Good Habits",
+    "arabic": "[Verified Arabic pending review by @Propheticechoes]",
+    "transliteration": "[Transliteration pending review by @Propheticechoes]",
+    "meaning": "Asking for firmness of heart and small lasting routines.",
+    "source": "Pending review by @Propheticechoes",
+    "tags": ["general", "consistency", "heart", "habits"],
+    "verified": false
+  }
+]

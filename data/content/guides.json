@@ -81,5 +81,135 @@
     "A moment where I want to ask Allah for forgiveness and softness:",
     "One relationship or apology I should mend with humility:",
     "A sincere du'a for steadiness after Ramadan ends:"
-  ]
+  ],
+  "salah": {
+    "title": "Salah Guide & Khushu Checklist",
+    "subtitle": "Sahi tareeqa structure slots and calm presence tips.",
+    "niyyat": "Make sincere inward intention in the heart for the prayer being performed. [School-specific phrasing pending review by @Propheticechoes]",
+    "verified": false,
+    "aadab": [
+      "Perform calm, unhurried wudu before prayer time.",
+      "Silence your phone and clear immediate distractions.",
+      "Wear clean, modest clothing and stand on a quiet spot.",
+      "Keep eyes lowered toward the place of sujood."
+    ],
+    "checklist": [
+      {
+        "id": "takbir",
+        "label": "Opening takbir with calm presence",
+        "verified": false
+      },
+      {
+        "id": "qiyam",
+        "label": "Slow, clear recitation in standing",
+        "verified": false
+      },
+      {
+        "id": "rukoo",
+        "label": "Unhurried rukoo with stillness",
+        "verified": false
+      },
+      {
+        "id": "qawmah",
+        "label": "Stand straight calmly after rising",
+        "verified": false
+      },
+      {
+        "id": "sujood",
+        "label": "Quiet, unhurried sujood & personal focus",
+        "verified": false
+      },
+      {
+        "id": "jalsah",
+        "label": "Calm sitting between the two prostrations",
+        "verified": false
+      },
+      {
+        "id": "tashahhud",
+        "label": "Focused tashahhud & salam",
+        "verified": false
+      }
+    ],
+    "khushuTips": [
+      "Pause for one gentle breath before starting prayer.",
+      "Remind yourself that this is a private moment before Allah.",
+      "Learn the meanings of the short surahs you recite most often.",
+      "Sit for one quiet minute of remembrance after salam."
+    ]
+  },
+  "itikaf": {
+    "title": "Itikaf Guide",
+    "subtitle": "Niyyah, aadab, and practical preparation checklist.",
+    "niyyat": "Set sincere inward intention to step back from daily noise for worship. [Exact fiqh wording & conditions pending review by @Propheticechoes]",
+    "verified": false,
+    "aadab": [
+      "Confirm local masjid guidelines and household responsibilities ahead of time.",
+      "Keep conversations minimal, gentle, and purposeful.",
+      "Avoid unnecessary phone scrolling and distractions.",
+      "Respect shared cleanliness, sleep etiquette, and others' worship."
+    ],
+    "checklist": [
+      {
+        "id": "confirm",
+        "label": "Confirm local masjid arrangement & dates",
+        "verified": true
+      },
+      {
+        "id": "family",
+        "label": "Coordinate work, exams, and family duties",
+        "verified": true
+      },
+      {
+        "id": "bag",
+        "label": "Pack mushaf, notebook, prayer mat, medicines, toiletries",
+        "verified": true
+      },
+      {
+        "id": "offline",
+        "label": "Set away message and silence non-urgent apps",
+        "verified": true
+      },
+      {
+        "id": "schedule",
+        "label": "Draft a balanced rhythm: fard, Qur'an, dhikr, rest, du'a",
+        "verified": true
+      }
+    ],
+    "khushuTips": [
+      "Balance worship with real sleep so odd nights remain focused.",
+      "Keep a small notebook for du'as and post-Ramadan intentions."
+    ]
+  },
+  "sunnah_fasts": {
+    "title": "Sunnah Roze Guide & Tracker",
+    "subtitle": "Track Shawwal ke 6, Arafah, Ashura, and Monday–Thursday fasts privately on this device.",
+    "reviewNote": "Confirm exact local moon-sighting dates and fiqh rulings with your local masjid or trusted scholar.",
+    "verified": false,
+    "sections": [
+      {
+        "id": "shawwal",
+        "title": "Shawwal ke 6 Roze",
+        "note": "Six voluntary fasts tracked flexibly after Eid. [Verified narration & rulings pending review by @Propheticechoes]",
+        "verified": false
+      },
+      {
+        "id": "arafah",
+        "title": "Arafah",
+        "note": "9 Dhul Hijjah placeholder — confirm local moon sighting. [Verified details pending review by @Propheticechoes]",
+        "verified": false
+      },
+      {
+        "id": "ashura",
+        "title": "Ashura (Paired Days)",
+        "note": "9–10 or 10–11 Muharram placeholder — confirm local date. [Verified details pending review by @Propheticechoes]",
+        "verified": false
+      },
+      {
+        "id": "mon_thu",
+        "title": "Monday & Thursday",
+        "note": "Log weekly voluntary fast dates privately on this device. [Verified details pending review by @Propheticechoes]",
+        "verified": false
+      }
+    ]
+  }
 }

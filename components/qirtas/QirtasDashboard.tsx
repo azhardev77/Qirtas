@@ -37,7 +37,18 @@ const TABLET_APPS = [
   'Apple Books',
 ];
 
-export function QirtasDashboard() {
+export type DailyReminderProp = {
+  day: number;
+  title: string;
+  reminder: string;
+  verified: boolean;
+};
+
+export function QirtasDashboard({
+  dailyReminder,
+}: {
+  dailyReminder?: DailyReminderProp;
+}) {
   const [progress, setProgress] = useState<QirtasProgress>(() =>
     createDefaultProgress(),
   );
@@ -281,6 +292,34 @@ export function QirtasDashboard() {
           {/* 3-Stat Pill Bar (Order 4 mobile, Center column desktop) */}
           <div className="order-4 lg:col-span-8">
             <TopStatsBar />
+            {dailyReminder ? (
+              <div className="glass-card mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-gold">
+                      Daily Reminder • Day {dailyReminder.day}
+                    </span>
+                    {!dailyReminder.verified ? (
+                      <span className="rounded-full border border-amberBright/45 bg-amberBright/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-gold">
+                        Pending review
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-sm font-semibold text-ink">
+                    {dailyReminder.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {dailyReminder.reminder}
+                  </p>
+                </div>
+                <Link
+                  href="/library"
+                  className="inline-flex min-h-[42px] shrink-0 items-center rounded-full border border-white/15 bg-black/30 px-4 text-xs font-medium text-ink hover:border-amberBright/60"
+                >
+                  Open Library →
+                </Link>
+              </div>
+            ) : null}
           </div>
 
           {/* Goals + Donut (Order 5 mobile, bottom center desktop) */}

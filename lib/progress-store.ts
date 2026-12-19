@@ -113,6 +113,14 @@ export type QirtasCompanionState = {
   tahajjudDuaNotes: string;
   sistersMissedFasts: number;
   sistersChecklist: Record<string, boolean>;
+  lessonsDone: number[]; // unique days 1..30
+  sunnah30Done: number[]; // unique days 1..30
+  sunnahFasts: {
+    shawwal: boolean[]; // length 6
+    arafah: boolean;
+    ashura: boolean[]; // length 2
+    monThuDates: string[]; // ISO dates
+  };
   updatedAt: string;
 };
 
@@ -277,6 +285,14 @@ export function createDefaultCompanionState(): QirtasCompanionState {
     tahajjudDuaNotes: '',
     sistersMissedFasts: 0,
     sistersChecklist: {},
+    lessonsDone: [],
+    sunnah30Done: [],
+    sunnahFasts: {
+      shawwal: Array.from({ length: 6 }, () => false),
+      arafah: false,
+      ashura: [false, false],
+      monThuDates: [],
+    },
     updatedAt: new Date(0).toISOString(),
   };
 }
@@ -550,6 +566,50 @@ export function sanitizeCompanionState(input: unknown): QirtasCompanionState {
     }
   }
 
+  const sanitizeDayList = (val: unknown): number[] => {
+    if (!Array.isArray(val)) return [];
+    const unique = new Set<number>();
+    for (const item of val) {
+      if (
+        typeof item === 'number' &&
+        Number.isInteger(item) &&
+        item >= 1 &&
+        item <= 30
+      ) {
+        unique.add(item);
+      }
+    }
+    return Array.from(unique).sort((a, b) => a - b);
+  };
+
+  const lessonsDone = sanitizeDayList(raw.lessonsDone);
+  const sunnah30Done = sanitizeDayList(raw.sunnah30Done);
+
+  const rawFasts =
+    raw.sunnahFasts && typeof raw.sunnahFasts === 'object'
+      ? (raw.sunnahFasts as Record<string, unknown>)
+      : {};
+  const sunnahFasts = {
+    shawwal: Array.from({ length: 6 }, (_, i) =>
+      Array.isArray(rawFasts.shawwal) ? Boolean(rawFasts.shawwal[i]) : false,
+    ),
+    arafah: Boolean(rawFasts.arafah),
+    ashura: Array.from({ length: 2 }, (_, i) =>
+      Array.isArray(rawFasts.ashura) ? Boolean(rawFasts.ashura[i]) : false,
+    ),
+    monThuDates: Array.isArray(rawFasts.monThuDates)
+      ? Array.from(
+          new Set(
+            rawFasts.monThuDates
+              .slice(0, 120)
+              .filter(
+                (d): d is string => typeof d === 'string' && isValidIsoDate(d),
+              ),
+          ),
+        ).sort()
+      : [],
+  };
+
   return {
     version: 1,
     salahDaily,
@@ -575,6 +635,9 @@ export function sanitizeCompanionState(input: unknown): QirtasCompanionState {
     tahajjudDuaNotes: clampStr(raw.tahajjudDuaNotes, 1500),
     sistersMissedFasts: clampInt(raw.sistersMissedFasts, 0, 30, 0),
     sistersChecklist,
+    lessonsDone,
+    sunnah30Done,
+    sunnahFasts,
     updatedAt:
       typeof raw.updatedAt === 'string'
         ? raw.updatedAt
