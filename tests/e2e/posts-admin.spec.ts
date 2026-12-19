@@ -351,7 +351,7 @@ test('admin aal2 MFA login uploads dated PDF, publishes to /posts, approves pend
     });
     await page.getByRole('button', { name: 'Upload PDF' }).click();
     await expect(page.getByRole('status')).toContainText(
-      'PDF uploaded and saved successfully.',
+      'File uploaded and saved successfully.',
     );
 
     const { data: uploadedRow } = await supabase
@@ -432,4 +432,199 @@ test('accessibility audit on /, /posts, /posts/[slug], /admin/login + mobile foo
     path: join(ARTIFACTS_DIR, 'home-bottom-mobile-390x844.png'),
     fullPage: false,
   });
+});
+
+test('/api/health returns 200 ok with DB connectivity and no-store', async ({
+  request,
+}) => {
+  const res = await request.get('/api/health');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['cache-control']).toContain('no-store');
+  expect(await res.json()).toEqual({ ok: true, db: 'ok' });
+});
+
+test('multi-format admin upload (.csv table + .txt XSS safety) and disallowed .html/.docx rejection', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const supabase = getLocalAdminSupabase();
+  const runTag = randomBytes(4).toString('hex');
+  const adminEmail = `e2e-mf-admin-${runTag}@example.test`;
+  const adminPassword = `Tmp-${randomBytes(12).toString('hex')}!`;
+  const csvTitle = `E2E CSV Table ${runTag}`;
+  const txtTitle = `E2E TXT Note ${runTag}`;
+  const postDate = '2026-12-26';
+  const createdIds: string[] = [];
+  const createdKeys: string[] = [];
+  let adminUserId = '';
+
+  try {
+    const { data: createdUser, error: uErr } =
+      await supabase.auth.admin.createUser({
+        email: adminEmail,
+        password: adminPassword,
+        email_confirm: true,
+      });
+    if (uErr || !createdUser.user) throw uErr ?? new Error('create user fail');
+    adminUserId = createdUser.user.id;
+    await supabase
+      .from('admin_users')
+      .insert({ user_id: adminUserId, role: 'admin' });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/admin/login', { waitUntil: 'networkidle' });
+    await page.locator('#admin-email').fill(adminEmail);
+    await page.locator('#admin-password').fill(adminPassword);
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    const secretEl = page.getByTestId('totp-secret');
+    await expect(secretEl).toBeVisible({ timeout: 10_000 });
+    const totpSecret = (await secretEl.textContent())?.trim() ?? '';
+    await page.locator('#admin-totp-code').fill(generateTotpCode(totpSecret));
+    await page.getByRole('button', { name: 'Verify & Open Admin' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Planner Uploads & Moderation' }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // Confirm disallowed .html and .docx uploads return 400 with actionable error
+    const rejectedCheck = await page.evaluate(async (dt) => {
+      const htmlFd = new FormData();
+      htmlFd.set('title', 'Bad HTML');
+      htmlFd.set('category', 'other');
+      htmlFd.set('postDate', dt);
+      htmlFd.set('status', 'draft');
+      htmlFd.set(
+        'file',
+        new File(['<html><body>x</body></html>'], 'bad.html', {
+          type: 'text/html',
+        }),
+      );
+      const htmlRes = await fetch('/api/admin/posts', {
+        method: 'POST',
+        body: htmlFd,
+      });
+      const htmlJson = (await htmlRes.json()) as { details?: string };
+
+      const docxFd = new FormData();
+      docxFd.set('title', 'Bad DOCX');
+      docxFd.set('category', 'other');
+      docxFd.set('postDate', dt);
+      docxFd.set('status', 'draft');
+      docxFd.set(
+        'file',
+        new File(['fake-docx'], 'notes.docx', {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        }),
+      );
+      const docxRes = await fetch('/api/admin/posts', {
+        method: 'POST',
+        body: docxFd,
+      });
+      const docxJson = (await docxRes.json()) as { details?: string };
+
+      return {
+        htmlStatus: htmlRes.status,
+        htmlDetails: htmlJson.details ?? '',
+        docxStatus: docxRes.status,
+        docxDetails: docxJson.details ?? '',
+      };
+    }, postDate);
+
+    expect(rejectedCheck.htmlStatus).toBe(400);
+    expect(rejectedCheck.htmlDetails).toContain('not allowed');
+    expect(rejectedCheck.docxStatus).toBe(400);
+    expect(rejectedCheck.docxDetails).toContain('PDF');
+
+    // Upload valid CSV post via /admin UI
+    const csvBytes = Buffer.from(
+      'Day,Focus,Note\n1,Suhoor,"Drink water, stay calm"\n2,Iftar,Make sincere dua\n',
+      'utf8',
+    );
+    await page.locator('#post-title').fill(csvTitle);
+    await page.locator('#post-date').fill(postDate);
+    await page.locator('#post-category').selectOption('guide');
+    await page.locator('#post-pdf-file').setInputFiles({
+      name: `e2e-${runTag}.csv`,
+      mimeType: 'text/csv',
+      buffer: csvBytes,
+    });
+    await page.getByRole('button', { name: 'Upload PDF' }).click();
+    await expect(page.getByRole('status')).toContainText(
+      'File uploaded and saved successfully.',
+    );
+
+    // Upload valid TXT post containing literal <script> tag to prove escaped rendering
+    const xssLiteral = '<script>window.__qirtasXssTest=1</script>';
+    const txtBytes = Buffer.from(
+      `Assalamu Alaikum\nLiteral check: ${xssLiteral}\n`,
+      'utf8',
+    );
+    await page.locator('#post-title').fill(txtTitle);
+    await page.locator('#post-date').fill(postDate);
+    await page.locator('#post-category').selectOption('guide');
+    await page.locator('#post-pdf-file').setInputFiles({
+      name: `e2e-${runTag}.txt`,
+      mimeType: 'text/plain',
+      buffer: txtBytes,
+    });
+    await page.getByRole('button', { name: 'Upload PDF' }).click();
+    await expect(page.getByRole('status')).toContainText(
+      'File uploaded and saved successfully.',
+    );
+
+    const { data: rows } = await supabase
+      .from('planner_posts')
+      .select('id, slug, title, storage_key')
+      .in('title', [csvTitle, txtTitle]);
+    expect(rows).toHaveLength(2);
+    for (const r of rows ?? []) {
+      createdIds.push(r.id);
+      createdKeys.push(r.storage_key);
+    }
+    const csvRow = rows!.find((r) => r.title === csvTitle)!;
+    const txtRow = rows!.find((r) => r.title === txtTitle)!;
+
+    // Verify honest format badges on /posts
+    await page.goto(`/posts?date=${postDate}`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId(`post-card-${csvRow.slug}`)).toContainText(
+      'Table',
+    );
+    await expect(page.getByTestId(`post-card-${txtRow.slug}`)).toContainText(
+      'Text',
+    );
+
+    // Verify searchable inline CSV table
+    await page.goto(`/posts/${csvRow.slug}`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('inline-csv-viewer')).toContainText(
+      'Drink water, stay calm',
+    );
+    await page.locator('#csv-search').fill('Iftar');
+    await expect(page.getByTestId('inline-csv-viewer')).toContainText(
+      'Showing 1 of 2 rows',
+    );
+
+    // Verify literal escaped <script> in TXT viewer (NOT executed)
+    await page.goto(`/posts/${txtRow.slug}`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('inline-text-viewer')).toContainText(
+      xssLiteral,
+    );
+    const xssFired = await page.evaluate(
+      () => (window as unknown as { __qirtasXssTest?: number }).__qirtasXssTest,
+    );
+    expect(xssFired).toBeUndefined();
+  } finally {
+    if (createdIds.length > 0) {
+      await supabase.from('planner_posts').delete().in('id', createdIds);
+    }
+    for (const key of createdKeys) {
+      const fullPath = resolve(LOCAL_STORAGE_ROOT, key);
+      if (fullPath.startsWith(LOCAL_STORAGE_ROOT) && existsSync(fullPath)) {
+        rmSync(fullPath, { force: true });
+      }
+    }
+    if (adminUserId) {
+      await supabase.from('admin_users').delete().eq('user_id', adminUserId);
+      await supabase.auth.admin.deleteUser(adminUserId);
+    }
+  }
 });
