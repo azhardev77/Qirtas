@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
+    "prebuild": "node scripts/verify-pdf-worker.mjs",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",

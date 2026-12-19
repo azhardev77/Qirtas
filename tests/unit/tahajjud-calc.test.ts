@@ -43,6 +43,24 @@ describe('lib/tahajjud-calc', () => {
     expect(res!.nextFajr.getTime()).toBeGreaterThan(res!.maghrib.getTime());
   });
 
+  it('formats Dubai preset strictly in Asia/Dubai, not UTC or Asia/Kolkata', () => {
+    const dubai = CITY_PRESETS.find((c) => c.id === 'dubai')!;
+    expect(dubai.timeZone).toBe('Asia/Dubai');
+    const res = calculateTahajjudTimes({
+      latitude: dubai.latitude,
+      longitude: dubai.longitude,
+      isoDate: '2026-12-19',
+      method: dubai.defaultMethod,
+    });
+    expect(res).not.toBeNull();
+    const inDubai = formatNightTime(res!.maghrib, dubai.timeZone);
+    const inUtc = formatNightTime(res!.maghrib, 'UTC');
+    const inKolkata = formatNightTime(res!.maghrib, 'Asia/Kolkata');
+    expect(inDubai).not.toBe(inUtc);
+    expect(inDubai).not.toBe(inKolkata);
+    expect(inDubai).toMatch(/pm/i);
+  });
+
   it('returns null for invalid coordinates or invalid dates', () => {
     expect(
       calculateTahajjudTimes({

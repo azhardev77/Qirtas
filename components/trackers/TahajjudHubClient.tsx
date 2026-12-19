@@ -28,10 +28,19 @@ export function TahajjudHubClient() {
   const [latInput, setLatInput] = useState(String(CITY_PRESETS[0].latitude));
   const [lngInput, setLngInput] = useState(String(CITY_PRESETS[0].longitude));
   const [timeZone, setTimeZone] = useState(CITY_PRESETS[0].timeZone);
+  const [customTimeZoneChosen, setCustomTimeZoneChosen] = useState(false);
   const [method, setMethod] = useState<TahajjudMethodId>(
     CITY_PRESETS[0].defaultMethod,
   );
   const [activePreset, setActivePreset] = useState<string>(CITY_PRESETS[0].id);
+
+  function getBrowserTimeZone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+    } catch {
+      return 'Asia/Kolkata';
+    }
+  }
 
   useEffect(() => {
     setSelectedDate(getTodayIST());
@@ -119,6 +128,7 @@ export function TahajjudHubClient() {
                 setLatInput(String(city.latitude));
                 setLngInput(String(city.longitude));
                 setTimeZone(city.timeZone);
+                setCustomTimeZoneChosen(false);
                 setMethod(city.defaultMethod);
               }}
               className={`min-h-[40px] rounded-full px-4 text-xs font-semibold transition-colors ${
@@ -157,6 +167,7 @@ export function TahajjudHubClient() {
               onChange={(e) => {
                 setActivePreset('');
                 setLatInput(e.target.value);
+                if (!customTimeZoneChosen) setTimeZone(getBrowserTimeZone());
               }}
               className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/15 bg-black/35 px-3 text-xs tabular-nums text-ink"
             />
@@ -173,6 +184,7 @@ export function TahajjudHubClient() {
               onChange={(e) => {
                 setActivePreset('');
                 setLngInput(e.target.value);
+                if (!customTimeZoneChosen) setTimeZone(getBrowserTimeZone());
               }}
               className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/15 bg-black/35 px-3 text-xs tabular-nums text-ink"
             />
@@ -193,6 +205,42 @@ export function TahajjudHubClient() {
               <option value="Karachi">Karachi (South Asia)</option>
               <option value="MuslimWorldLeague">Muslim World League</option>
               <option value="UmmAlQura">Umm Al-Qura (Makkah)</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <label
+              htmlFor="tahajjud-timezone"
+              className="block text-xs text-muted"
+            >
+              Display timezone (auto-set from city preset)
+            </label>
+            <select
+              id="tahajjud-timezone"
+              value={timeZone}
+              onChange={(e) => {
+                setTimeZone(e.target.value);
+                setCustomTimeZoneChosen(true);
+              }}
+              className="mt-1.5 min-h-[42px] w-full max-w-xs rounded-xl border border-white/15 bg-[#1C1916] px-3 text-xs text-ink"
+            >
+              <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+              <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+              <option value="Asia/Riyadh">Asia/Riyadh (AST)</option>
+              <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
+              <option value="Europe/London">Europe/London</option>
+              <option value="America/New_York">America/New_York</option>
+              <option value="UTC">UTC</option>
+              {![
+                'Asia/Kolkata',
+                'Asia/Dubai',
+                'Asia/Riyadh',
+                'Asia/Karachi',
+                'Europe/London',
+                'America/New_York',
+                'UTC',
+              ].includes(timeZone) ? (
+                <option value={timeZone}>{timeZone}</option>
+              ) : null}
             </select>
           </div>
         </div>

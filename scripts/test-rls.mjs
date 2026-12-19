@@ -153,6 +153,7 @@ const createdLeadIds = [];
 const createdUserIds = [];
 const createdWebhookKeys = [];
 const createdPostIds = [];
+const createdFeedbackIds = [];
 
 const adminEmail1 = `rls-admin-1-${runId}@example.test`;
 const adminEmail2 = `rls-admin-2-${runId}@example.test`;
@@ -1266,6 +1267,127 @@ async function main() {
       );
     },
   );
+
+  // Checkpoint 5B.1: feedback_messages constraints & deny-by-default RLS
+  await check(
+    'service_role feedback_messages accepts valid rows and enforces constraints',
+    async () => {
+      const vHash = sha256Hex(`feedback-${runId}`);
+      const { data: anonMsg, error: anonMsgErr } = await serviceClient
+        .from('feedback_messages')
+        .insert({
+          name: 'Anonymous Reader',
+          email: null,
+          topic: 'dua_request',
+          message: 'Please keep our family in your duas.',
+          visitor_hash: vHash,
+        })
+        .select('id, status')
+        .single();
+      assert(
+        !anonMsgErr && anonMsg && anonMsg.status === 'new',
+        anonMsgErr?.message ?? 'failed anonymous feedback insert',
+      );
+      createdFeedbackIds.push(anonMsg.id);
+
+      const { data: emailMsg, error: emailMsgErr } = await serviceClient
+        .from('feedback_messages')
+        .insert({
+          name: 'Reader With Email',
+          email: `fb-${runId}@example.test`,
+          topic: 'content_correction',
+          message: 'Small typo noted on page 3 of the planner.',
+          visitor_hash: vHash,
+        })
+        .select('id')
+        .single();
+      assert(
+        !emailMsgErr && emailMsg,
+        emailMsgErr?.message ?? 'failed email feedback insert',
+      );
+      createdFeedbackIds.push(emailMsg.id);
+
+      const badEmail = await serviceClient.from('feedback_messages').insert({
+        name: 'Bad Email',
+        email: `UPPER-${runId}@Example.Test`,
+        topic: 'feedback',
+        message: 'Testing uppercase email rejection.',
+        visitor_hash: vHash,
+      });
+      assert(
+        badEmail.error && badEmail.error.code === '23514',
+        `expected 23514 on non-normalized email, got ${badEmail.error?.code}`,
+      );
+
+      const badTopic = await serviceClient.from('feedback_messages').insert({
+        name: 'Bad Topic',
+        topic: 'refund',
+        message: 'Testing invalid topic rejection.',
+        visitor_hash: vHash,
+      });
+      assert(
+        badTopic.error && badTopic.error.code === '23514',
+        `expected 23514 on invalid topic, got ${badTopic.error?.code}`,
+      );
+
+      const badStatus = await serviceClient.from('feedback_messages').insert({
+        name: 'Bad Status',
+        topic: 'bug',
+        message: 'Testing invalid status rejection.',
+        status: 'published',
+        visitor_hash: vHash,
+      });
+      assert(
+        badStatus.error && badStatus.error.code === '23514',
+        `expected 23514 on invalid status, got ${badStatus.error?.code}`,
+      );
+
+      const tooShort = await serviceClient.from('feedback_messages').insert({
+        name: 'Short',
+        topic: 'other',
+        message: 'hi',
+        visitor_hash: vHash,
+      });
+      assert(
+        tooShort.error && tooShort.error.code === '23514',
+        `expected 23514 on short message, got ${tooShort.error?.code}`,
+      );
+    },
+  );
+
+  for (const [roleName, client] of [
+    ['anon', anonClient],
+    ['authenticated(aal1)', aal1Client],
+    ['authenticated(aal2)', aal2Admin1Client],
+  ]) {
+    await check(
+      `${roleName} blocked from feedback_messages (SELECT/INSERT/UPDATE/DELETE)`,
+      async () => {
+        const sel = await client.from('feedback_messages').select('*');
+        assertDenied(sel.error, `${roleName} SELECT feedback_messages`);
+
+        const ins = await client.from('feedback_messages').insert({
+          name: 'Blocked',
+          topic: 'feedback',
+          message: 'Should be blocked by RLS.',
+          visitor_hash: sha256Hex(`blocked-fb-${runId}`),
+        });
+        assertDenied(ins.error, `${roleName} INSERT feedback_messages`);
+
+        const upd = await client
+          .from('feedback_messages')
+          .update({ status: 'read' })
+          .eq('id', randomUUID());
+        assertDenied(upd.error, `${roleName} UPDATE feedback_messages`);
+
+        const del = await client
+          .from('feedback_messages')
+          .delete()
+          .eq('id', randomUUID());
+        assertDenied(del.error, `${roleName} DELETE feedback_messages`);
+      },
+    );
+  }
 }
 
 try {
@@ -1282,6 +1404,9 @@ try {
   for (const id of createdLeadIds) {
     await serviceClient.from('email_deliveries').delete().eq('lead_id', id);
     await serviceClient.from('download_tokens').delete().eq('lead_id', id);
+  }
+  for (const id of createdFeedbackIds) {
+    await serviceClient.from('feedback_messages').delete().eq('id', id);
   }
   for (const id of createdPostIds) {
     await serviceClient.from('post_comments').delete().eq('post_id', id);

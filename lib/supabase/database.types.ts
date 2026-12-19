@@ -152,6 +152,43 @@ export type Database = {
           },
         ];
       };
+      feedback_messages: {
+        Row: {
+          created_at: string;
+          email: string | null;
+          id: string;
+          message: string;
+          name: string;
+          status: string;
+          topic: string;
+          updated_at: string;
+          visitor_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          message: string;
+          name: string;
+          status?: string;
+          topic: string;
+          updated_at?: string;
+          visitor_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          message?: string;
+          name?: string;
+          status?: string;
+          topic?: string;
+          updated_at?: string;
+          visitor_hash?: string;
+        };
+        Relationships: [];
+      };
       leads: {
         Row: {
           consent_source: string | null;
