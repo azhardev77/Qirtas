@@ -70,6 +70,20 @@ const POST_COMMENT_VISITOR_LIMIT: RateLimitConfig = {
   windowText: '15 m',
 };
 
+const FEEDBACK_IP_LIMIT: RateLimitConfig = {
+  name: 'feedback:ip',
+  limit: 8,
+  windowMs: 15 * 60 * 1000,
+  windowText: '15 m',
+};
+
+const FEEDBACK_VISITOR_LIMIT: RateLimitConfig = {
+  name: 'feedback:visitor',
+  limit: 5,
+  windowMs: 15 * 60 * 1000,
+  windowText: '15 m',
+};
+
 const upstashLimiters = new Map<string, Ratelimit>();
 const inMemoryWindows = new Map<string, number[]>();
 let devWarningLogged = false;
@@ -192,6 +206,15 @@ export async function limitPostComment(
   const ipRes = await checkRateLimit(ip, POST_COMMENT_IP_LIMIT);
   if (!ipRes.success) return ipRes;
   return checkRateLimit(visitorHash, POST_COMMENT_VISITOR_LIMIT);
+}
+
+export async function limitFeedback(
+  ip: string,
+  visitorHash: string,
+): Promise<RateLimitResult> {
+  const ipRes = await checkRateLimit(ip, FEEDBACK_IP_LIMIT);
+  if (!ipRes.success) return ipRes;
+  return checkRateLimit(visitorHash, FEEDBACK_VISITOR_LIMIT);
 }
 
 export function extractClientIp(request: Request): string {

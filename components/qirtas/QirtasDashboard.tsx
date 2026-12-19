@@ -170,6 +170,14 @@ export function QirtasDashboard({
                         Free PDF Library
                       </Link>
                       <Link
+                        href="/library"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Explore Library
+                      </Link>
+                      <Link
                         href="/ramadan"
                         role="menuitem"
                         onClick={() => setMenuOpen(false)}
@@ -204,6 +212,14 @@ export function QirtasDashboard({
                       >
                         Resend Link
                       </button>
+                      <Link
+                        href="/contact"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="rounded-xl px-3 py-2 text-ink hover:bg-white/10"
+                      >
+                        Contact &amp; Feedback
+                      </Link>
                       <Link
                         href="/privacy"
                         role="menuitem"
@@ -390,6 +406,18 @@ export function QirtasDashboard({
                 className="text-muted underline-offset-4 hover:text-ink hover:underline"
               >
                 Free PDFs
+              </Link>
+              <Link
+                href="/library"
+                className="text-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                Library
+              </Link>
+              <Link
+                href="/contact"
+                className="text-muted underline-offset-4 hover:text-ink hover:underline"
+              >
+                Contact
               </Link>
               <button
                 type="button"

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "adam",
+    "order": 1,
+    "name": "Prophet Adam (AS) — Slot 1",
+    "theme": "Tawbah & Humility",
+    "summary": "Editable story card focused on returning sincerely after a mistake.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "nuh",
+    "order": 2,
+    "name": "Prophet Nuh (AS) — Slot 2",
+    "theme": "Patience & Perseverance",
+    "summary": "Editable story card focused on long-term steadiness and trust.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "ibrahim",
+    "order": 3,
+    "name": "Prophet Ibrahim (AS) — Slot 3",
+    "theme": "Tawakkul & Sincerity",
+    "summary": "Editable story card focused on unwavering faith and gentle character.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "yusuf",
+    "order": 4,
+    "name": "Prophet Yusuf (AS) — Slot 4",
+    "theme": "Forgiveness & Sabr",
+    "summary": "Editable story card focused on patience through hardship and forgiving others.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "musa",
+    "order": 5,
+    "name": "Prophet Musa (AS) — Slot 5",
+    "theme": "Courage & Du'a",
+    "summary": "Editable story card focused on calling out to Allah in overwhelming moments.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "yunus",
+    "order": 6,
+    "name": "Prophet Yunus (AS) — Slot 6",
+    "theme": "Hope & Mercy",
+    "summary": "Editable story card focused on turning back with sincere remorse and hope.",
+    "storySlot": "[Verified Qur'anic narrative & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  }
+]

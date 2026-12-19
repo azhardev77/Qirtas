@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { formatPostDate } from '@/lib/dates';
 import {
+  FEEDBACK_TOPIC_LABELS,
+  type FeedbackTopic,
+} from '@/lib/feedback-topics';
+import {
   MAX_POST_PDF_BYTES,
   POST_CATEGORIES,
   POST_CATEGORY_LABELS,
@@ -38,6 +42,17 @@ type AdminComment = {
   planner_posts: { title: string; slug: string; post_date: string } | null;
 };
 
+type AdminFeedback = {
+  id: string;
+  name: string;
+  email: string | null;
+  topic: FeedbackTopic;
+  message: string;
+  status: 'new' | 'read' | 'archived';
+  created_at: string;
+  updated_at: string;
+};
+
 type AdminDashboardClientProps = {
   adminEmail: string | null;
   defaultPostDate: string;
@@ -58,6 +73,10 @@ export function AdminDashboardClient({
   const [commentFilter, setCommentFilter] = useState<
     'pending' | 'approved' | 'all'
   >('pending');
+  const [feedbackItems, setFeedbackItems] = useState<AdminFeedback[]>([]);
+  const [feedbackFilter, setFeedbackFilter] = useState<
+    'new' | 'read' | 'archived' | 'all'
+  >('new');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -80,13 +99,21 @@ export function AdminDashboardClient({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [postsRes, commentsRes] = await Promise.all([
+      const [postsRes, commentsRes, feedbackRes] = await Promise.all([
         fetch('/api/admin/posts', { cache: 'no-store' }),
         fetch(`/api/admin/comments?status=${commentFilter}`, {
           cache: 'no-store',
         }),
+        fetch(`/api/admin/feedback?status=${feedbackFilter}`, {
+          cache: 'no-store',
+        }),
       ]);
-      if (postsRes.status === 401 || postsRes.status === 403) {
+      if (
+        postsRes.status === 401 ||
+        postsRes.status === 403 ||
+        feedbackRes.status === 401 ||
+        feedbackRes.status === 403
+      ) {
         router.replace('/admin/login');
         return;
       }
@@ -98,16 +125,23 @@ export function AdminDashboardClient({
         ok?: boolean;
         comments?: AdminComment[];
       };
+      const feedbackJson = (await feedbackRes.json()) as {
+        ok?: boolean;
+        messages?: AdminFeedback[];
+      };
       if (postsJson.ok && postsJson.posts) setPosts(postsJson.posts);
       if (commentsJson.ok && commentsJson.comments) {
         setComments(commentsJson.comments);
+      }
+      if (feedbackJson.ok && feedbackJson.messages) {
+        setFeedbackItems(feedbackJson.messages);
       }
     } catch {
       setError('Failed to load admin data.');
     } finally {
       setLoading(false);
     }
-  }, [commentFilter, router]);
+  }, [commentFilter, feedbackFilter, router]);
 
   useEffect(() => {
     void loadData();
@@ -226,6 +260,29 @@ export function AdminDashboardClient({
       return;
     }
     setNotice(`Comment marked as ${status}.`);
+    await loadData();
+  }
+
+  async function handleFeedbackStatus(
+    feedbackId: string,
+    status: 'new' | 'read' | 'archived',
+  ) {
+    setError('');
+    setNotice('');
+    const res = await fetch(`/api/admin/feedback/${feedbackId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.status === 401 || res.status === 403) {
+      router.replace('/admin/login');
+      return;
+    }
+    if (!res.ok) {
+      setError('Failed to update feedback status.');
+      return;
+    }
+    setNotice(`Feedback marked as ${status}.`);
     await loadData();
   }
 
@@ -672,6 +729,104 @@ export function AdminDashboardClient({
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-ink/90">
                     {c.body}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Feedback Inbox */}
+        <section
+          aria-labelledby="feedback-inbox-heading"
+          className="glass-card mt-6 rounded-[22px] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="feedback-inbox-heading"
+              className="font-display text-2xl font-semibold text-ink"
+            >
+              Feedback Inbox
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(['new', 'read', 'archived', 'all'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setFeedbackFilter(tab)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize ${
+                    feedbackFilter === tab
+                      ? 'bg-amberBright text-amberInk'
+                      : 'border border-white/15 text-muted hover:text-ink'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {feedbackItems.length === 0 ? (
+            <p className="mt-3 text-xs text-muted">
+              No feedback messages in this filter.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {feedbackItems.map((item) => (
+                <article
+                  key={item.id}
+                  className="rounded-2xl border border-white/10 bg-black/25 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <p className="font-semibold text-ink">
+                        {item.name}{' '}
+                        <span className="font-normal text-muted">
+                          • {FEEDBACK_TOPIC_LABELS[item.topic]} • {item.status}
+                        </span>
+                      </p>
+                      {item.email ? (
+                        <p className="mt-0.5 text-muted">{item.email}</p>
+                      ) : (
+                        <p className="mt-0.5 text-muted">
+                          Anonymous (no email)
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.status !== 'read' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleFeedbackStatus(item.id, 'read')}
+                          className="rounded-full bg-amberBright px-3 py-1 text-xs font-semibold text-amberInk"
+                        >
+                          Mark Read
+                        </button>
+                      ) : null}
+                      {item.status !== 'archived' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleFeedbackStatus(item.id, 'archived')
+                          }
+                          className="rounded-full border border-white/15 px-3 py-1 text-xs text-muted hover:text-ink"
+                        >
+                          Archive
+                        </button>
+                      ) : null}
+                      {item.status !== 'new' ? (
+                        <button
+                          type="button"
+                          onClick={() => handleFeedbackStatus(item.id, 'new')}
+                          className="rounded-full border border-amberBright/40 px-3 py-1 text-xs text-amberBright"
+                        >
+                          Reopen
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-ink/90">
+                    {item.message}
                   </p>
                 </article>
               ))}

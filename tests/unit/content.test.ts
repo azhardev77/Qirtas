@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getDailyNameForIstDate,
   getDailyReminderForIstDate,
   getDailyReminders,
   getDuas,
   getGuides,
   getLessons30,
+  getNames99,
+  getProphetsStories,
+  getSeerahTimeline,
   getSunnah30,
 } from '@/lib/content';
 import { filterDuas } from '@/lib/duas-filter';
@@ -30,6 +34,28 @@ describe('lib/content & filterDuas & progress-store backward compat', () => {
     const r1 = getDailyReminderForIstDate('2026-12-19');
     const r2 = getDailyReminderForIstDate('2026-12-19');
     expect(r1).toEqual(r2);
+  });
+
+  it('validates Checkpoint 5B.3 library JSON files (99 Names, Seerah, Prophets)', () => {
+    const names = getNames99();
+    expect(names).toHaveLength(99);
+    expect(names[0]?.number).toBe(1);
+    expect(names[98]?.number).toBe(99);
+    expect(getDailyNameForIstDate('2026-12-19')).toEqual(
+      getDailyNameForIstDate('2026-12-19'),
+    );
+
+    const seerah = getSeerahTimeline();
+    expect(seerah.length).toBeGreaterThanOrEqual(4);
+    expect(seerah[0]?.order).toBeLessThanOrEqual(
+      seerah[seerah.length - 1]!.order,
+    );
+
+    const prophets = getProphetsStories();
+    expect(prophets.length).toBeGreaterThanOrEqual(4);
+    expect(prophets[0]?.order).toBeLessThanOrEqual(
+      prophets[prophets.length - 1]!.order,
+    );
   });
 
   it('filters du’as by category and search query across title/tags/meaning', () => {

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "birth-childhood",
+    "order": 1,
+    "period": "Early Years (Slot 1)",
+    "title": "Birth & Early Childhood in Makkah",
+    "summary": "Chronological reflection slot covering early life and character known before prophethood. [Verified dates & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "first-revelation",
+    "order": 2,
+    "period": "Makkan Period (Slot 2)",
+    "title": "First Revelation",
+    "summary": "Editable milestone slot for the beginning of revelation and early quiet invitation. [Verified narration & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "patience-makkah",
+    "order": 3,
+    "period": "Makkan Period (Slot 3)",
+    "title": "Patience & Steadiness Through Trial",
+    "summary": "Reflection slot on early hardship, perseverance, and community mercy. [Verified historical details pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "hijrah",
+    "order": 4,
+    "period": "Transition (Slot 4)",
+    "title": "The Migration (Hijrah) to Madinah",
+    "summary": "Editable milestone slot marking trust, planning, and establishing brotherhood. [Verified dates & citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "madinah-community",
+    "order": 5,
+    "period": "Madinan Period (Slot 5)",
+    "title": "Building Community & Mercy in Madinah",
+    "summary": "Editable slot for masjid, brotherhood, worship, and civic ethics. [Verified citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  },
+  {
+    "id": "farewell",
+    "order": 6,
+    "period": "Closing Chapter (Slot 6)",
+    "title": "Farewell Pilgrimage & Lasting Legacy",
+    "summary": "Editable milestone slot summarizing dignity, compassion, and holding fast to guidance. [Verified citations pending review by @Propheticechoes]",
+    "citation": "Pending review by @Propheticechoes",
+    "verified": false
+  }
+]

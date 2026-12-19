@@ -138,3 +138,66 @@ export function getDuas(): DuaEntry[] {
 export function getGuides(): GuidesContent {
   return guidesFileSchema.parse(loadJson('guides.json'));
 }
+
+const name99Schema = z.object({
+  number: z.number().int().min(1).max(99),
+  arabic: z.string().min(1),
+  transliteration: z.string().min(1),
+  meaning: z.string().min(1),
+  fazilat: z.string().min(1),
+  verified: z.boolean(),
+});
+
+const seerahSchema = z.object({
+  id: z.string().min(1),
+  order: z.number().int().positive(),
+  period: z.string().min(1),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  citation: z.string().min(1),
+  verified: z.boolean(),
+});
+
+const prophetSchema = z.object({
+  id: z.string().min(1),
+  order: z.number().int().positive(),
+  name: z.string().min(1),
+  theme: z.string().min(1),
+  summary: z.string().min(1),
+  storySlot: z.string().min(1),
+  citation: z.string().min(1),
+  verified: z.boolean(),
+});
+
+export type Name99Item = z.infer<typeof name99Schema>;
+export type SeerahItem = z.infer<typeof seerahSchema>;
+export type ProphetStoryItem = z.infer<typeof prophetSchema>;
+
+export function getNames99(): Name99Item[] {
+  return z.array(name99Schema).length(99).parse(loadJson('names-99.json'));
+}
+
+export function getDailyNameForIstDate(isoDate: string): Name99Item {
+  const names = getNames99();
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const start = Date.UTC(y, 0, 0);
+  const current = Date.UTC(y, (m || 1) - 1, d || 1);
+  const dayOfYear = Math.max(1, Math.floor((current - start) / 86_400_000));
+  return names[(dayOfYear - 1) % names.length];
+}
+
+export function getSeerahTimeline(): SeerahItem[] {
+  return z
+    .array(seerahSchema)
+    .min(1)
+    .parse(loadJson('seerah.json'))
+    .sort((a, b) => a.order - b.order);
+}
+
+export function getProphetsStories(): ProphetStoryItem[] {
+  return z
+    .array(prophetSchema)
+    .min(1)
+    .parse(loadJson('prophets.json'))
+    .sort((a, b) => a.order - b.order);
+}
